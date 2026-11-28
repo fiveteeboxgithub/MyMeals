@@ -167,10 +167,22 @@ navigateur.
 
 ## Connexion expirée
 
-Le jeton Google dure une heure. Quand il expire, l'appli propose « Reconnecter » (ou se renouvelle au premier
-toucher) ; l'avertissement « La connexion Google a expiré… » disparaît tout seul dès qu'on est reconnecté et que
-l'agenda est synchronisé. Les autres erreurs (un repas qui n'a pas pu être renommé, par exemple) restent affichées
-jusqu'à ce qu'on les ferme.
+Le jeton Google dure une heure (sans serveur, l'application ne peut pas le prolonger seule). Pour que ce soit le moins
+gênant possible :
+
+- **En simple consultation, rien ne s'affiche** : ni bandeau, ni fenêtre Google. L'appli montre sa copie locale et un
+  petit bouton « Reconnecter » en haut à droite pour l'actualiser.
+- **La reconnexion se fait au moment de modifier** quelque chose (choisir un plat, noter, écrire un mémo…), ou en
+  touchant « Reconnecter » ou « Actualiser » dans le Fridge memo : la fenêtre Google s'ouvre alors (elle se referme
+  d'elle-même quand le compte est déjà connu du navigateur).
+- **Si la reconnexion échoue**, la modification attend : un bandeau indique « 1 modification attend la connexion
+  Google » et elle part dès que l'on touche « Reconnecter » (elle est perdue si l'on ferme l'application avant). Un
+  mémo non enregistré reste dans le champ ; une note non enregistrée est signalée.
+- L'avertissement « La connexion Google a expiré… » disparaît dès qu'on est reconnecté et que l'agenda est
+  synchronisé. Les autres erreurs restent affichées jusqu'à ce qu'on les ferme.
+
+Sur Chrome Android, si Google redemande le compte à chaque fois, vérifier que les cookies tiers ne sont pas bloqués
+(Paramètres → Paramètres des sites → Cookies tiers) et que les pop-ups sont autorisés pour le site.
 
 ## Réglages partagés
 

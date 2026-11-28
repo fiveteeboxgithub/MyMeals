@@ -157,10 +157,10 @@ export function MemoBoard({ memos, me, row, onAdd, onEdit, onRemove }: BoardProp
  * « Fridge memo » : un pense-bête partagé, comme les post-it sur un frigo. Texte libre (envies de plats, restes à
  * finir…). Chacun peut supprimer n'importe quel mémo. Ces mémos ne servent jamais à proposer un plat.
  */
-export function FridgeMemo({ atTop, pinned, onTogglePin, onClose, syncedAt, onRefresh, diag, ...board }: BoardProps & { atTop?: boolean; pinned: boolean; onTogglePin: () => void; onClose: () => void; syncedAt?: number; onRefresh?: () => void; diag?: MemoDiag }) {
+export function FridgeMemo({ atTop, pinned, onTogglePin, onClose, syncedAt, onRefresh, diag, ...board }: BoardProps & { atTop?: boolean; pinned: boolean; onTogglePin: () => void; onClose: () => void; syncedAt?: number; onRefresh?: (renewIfNeeded?: boolean) => void; diag?: MemoDiag }) {
   useScrollLock();
   // À l'ouverture, on relit l'agenda : on voit tout de suite ce qu'un autre appareil vient d'écrire.
-  useEffect(() => onRefresh?.(), [onRefresh]);
+  useEffect(() => onRefresh?.(false), [onRefresh]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -199,7 +199,7 @@ export function FridgeMemo({ atTop, pinned, onTogglePin, onClose, syncedAt, onRe
           <p className="memo-sync">
             {syncedAt ? `Mis à jour à ${new Date(syncedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Pas encore synchronisé'}
             {' · '}
-            <button className="link" onClick={onRefresh}>
+            <button className="link" onClick={() => onRefresh(true)}>
               Actualiser
             </button>
           </p>

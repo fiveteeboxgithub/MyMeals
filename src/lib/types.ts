@@ -79,8 +79,10 @@ export interface MealStore {
   rateDish: (keys: string[], n: number | null) => Promise<'ok' | 'failed'>;
   /** Ce que cet appareil voit de l'événement du Fridge memo (pour comprendre un mémo qui n'arrive pas). */
   memoDiag?: MemoDiag;
-  /** Relit l'agenda tout de suite (Google seulement). */
-  refresh?: () => void;
+  /** Relit l'agenda tout de suite (Google seulement) ; `renewIfNeeded` : renouvelle la connexion si besoin (geste explicite). */
+  refresh?: (renewIfNeeded?: boolean) => void;
+  /** Modifications faites sans connexion, en attente d'envoi. */
+  pending?: number;
   /** Dernière lecture réussie de l'agenda (ms), si on la connaît. */
   syncedAt?: number;
   /** Déplace un repas vers un autre jour ou créneau (sa note le suit). */

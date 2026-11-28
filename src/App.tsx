@@ -37,13 +37,17 @@ function GoogleApp() {
       banner={
         <>
           {error && <Notice text={error} onClose={store.dismissError} />}
-          {!connected && !error && (
+          {!connected && !error && !canRenew && (
             <p className="notice" role="status">
-              {canRenew
-                ? "La connexion Google a expiré (elle dure une heure). Touche l'écran pour la renouveler, ou utilise « Reconnecter »."
-                : meals.length === 0
-                  ? `Connecte-toi avec Google pour afficher l'agenda « ${GOOGLE_CALENDAR_NAME} » et recevoir des propositions.`
-                  : "Tu vois la dernière copie de l'agenda. Connecte-toi avec Google pour le modifier."}
+              {meals.length === 0
+                ? `Connecte-toi avec Google pour afficher l'agenda « ${GOOGLE_CALENDAR_NAME} » et recevoir des propositions.`
+                : "Tu vois la dernière copie de l'agenda. Connecte-toi avec Google pour le modifier."}
+            </p>
+          )}
+          {!connected && canRenew && (store.pending ?? 0) > 0 && (
+            <p className="notice" role="status">
+              {store.pending === 1 ? '1 modification attend' : `${store.pending} modifications attendent`} la connexion Google : touche « Reconnecter »
+              pour l'envoyer.
             </p>
           )}
         </>

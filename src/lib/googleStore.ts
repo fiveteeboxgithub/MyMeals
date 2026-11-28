@@ -29,7 +29,6 @@ import {
   decodeRatings,
   signIn,
   storedToken,
-  tokenRemainingMs,
   writeSettingsEvent,
   type CalendarInfo,
   type GoogleCalendar,
@@ -158,6 +157,9 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
   const settingsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Repas retirés pendant leur création : ils seront supprimés dès que Google leur aura donné un identifiant.
   const pendingDeletes = useRef(new Set<string>());
+  // Modifications faites sans connexion valable : envoyées dès la reconnexion.
+  const queued = useRef<((a: { token: string; calendar: GoogleCalendar }) => void)[]>([]);
+  const [pending, setPending] = useState(0);
   // Mémos ajoutés ou supprimés ici mais pas encore confirmés par Google : une synchronisation ne doit pas les défaire.
   const pendingMemoAdds = useRef(new Map<string, Memo>());
   const pendingMemoRemoves = useRef(new Set<string>());
@@ -177,11 +179,13 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
     }
   }, []);
 
-  const fail = useCallback((e: unknown) => {
+  const fail = useCallback((e: unknown, quiet = false) => {
     if (e instanceof AuthError) {
       // C'est ici, et seulement ici, qu'un refus de Google fait perdre la connexion.
       forgetToken();
       setToken(null);
+      // Pendant une simple lecture, une connexion expirée ne mérite pas de message : « Reconnecter » suffit.
+      if (quiet) return;
     }
     authError.current = e instanceof AuthError;
     setError(e instanceof Error ? e.message : 'Erreur inattendue.');
@@ -190,6 +194,11 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
   const sync = useCallback(
     async (accessToken: string) => {
       if (busy.current) return;
+      // Jeton expiré : on ne tente même pas la lecture (elle échouerait) ; l'appli garde sa copie locale.
+      if (!storedToken()) {
+        setToken(null);
+        return;
+      }
       busy.current = true;
       setSyncing(true);
       try {
@@ -277,7 +286,7 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
         clearAuthError();
         setSyncedAt(Date.now());
       } catch (e) {
-        fail(e);
+        fail(e, true);
       } finally {
         busy.current = false;
         setSyncing(false);
@@ -358,24 +367,9 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
 
   const canRenew = cache.calendar !== undefined;
 
-  // Le jeton Google ne dure qu'une heure. Au premier toucher après son expiration (ou dans ses
-  // cinq dernières minutes), on le renouvelle : pas besoin de se reconnecter à la main.
-  useEffect(() => {
-    if (!canRenew) return;
-    const onGesture = () => {
-      // Jamais plus d'une fenêtre de reconnexion toutes les deux minutes, quoi qu'il arrive.
-      if (renewing.current || Date.now() - lastRenewFailure.current < 60_000) return;
-      if (Date.now() - lastRenewSuccess.current < 120_000) return;
-      if (tokenRemainingMs() > 5 * 60_000) return;
-      void renew();
-    };
-    document.addEventListener('pointerup', onGesture, true);
-    document.addEventListener('keydown', onGesture, true);
-    return () => {
-      document.removeEventListener('pointerup', onGesture, true);
-      document.removeEventListener('keydown', onGesture, true);
-    };
-  }, [canRenew, renew]);
+  // Le jeton Google ne dure qu'une heure. On ne le renouvelle plus au moindre toucher (une fenêtre Google
+  // s'ouvrait alors pendant qu'on ne faisait que regarder) : seulement quand on modifie quelque chose,
+  // ou quand on touche « Reconnecter » / « Actualiser ».
 
   /** Donne accès à l'agenda pour écrire, en renouvelant la connexion si elle a expiré. */
   const access = useCallback(async (): Promise<{ token: string; calendar: GoogleCalendar } | null> => {
@@ -387,8 +381,6 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
     const fresh = storedToken() ?? (await renew());
     if (!fresh) {
       setToken(null);
-      authError.current = true;
-      setError('La connexion Google a expiré : reconnecte-toi, puis recommence.');
       return null;
     }
     return { token: fresh, calendar };
@@ -405,10 +397,25 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
       }
       void access().then((a) => {
         if (a) action(a);
+        else {
+          // Pas de connexion : la modification attend, et partira dès la reconnexion.
+          queued.current.push(action);
+          setPending(queued.current.length);
+        }
       });
     },
     [access],
   );
+
+  // Reconnecté : les modifications en attente partent, dans l'ordre.
+  useEffect(() => {
+    const calendar = cacheRef.current.calendar;
+    const fresh = storedToken();
+    if (!token || !calendar || !fresh || queued.current.length === 0) return;
+    const actions = queued.current.splice(0);
+    setPending(0);
+    for (const action of actions) action({ token: fresh, calendar });
+  }, [token]);
 
   /** Crée un événement pour un repas (affiché tout de suite, avec un identifiant provisoire). */
   const insertMeal = useCallback(
@@ -543,11 +550,14 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
   );
 
   /** Relit l'agenda tout de suite ; sans connexion valable, tente de la renouveler (à appeler lors d'un toucher). */
-  const refresh = useCallback(() => {
-    const fresh = storedToken();
-    if (fresh) void sync(fresh);
-    else if (cacheRef.current.calendar) void renew();
-  }, [sync, renew]);
+  const refresh = useCallback(
+    (renewIfNeeded = false) => {
+      const fresh = storedToken();
+      if (fresh) void sync(fresh);
+      else if (renewIfNeeded && cacheRef.current.calendar) void renew();
+    },
+    [sync, renew],
+  );
 
   /**
    * Ajoute un mémo : une propriété de plus sur l'événement spécial, sans toucher à celles des autres. Il n'est
@@ -614,25 +624,23 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
   /** Supprime un mémo (le sien ou celui d'un autre) : sa propriété est vidée, les autres restent. */
   const removeMemo = useCallback(
     (id: string) => {
-      void (async () => {
+      withAccess((a) => {
         const memo = (cacheRef.current.memos ?? []).find((m) => m.id === id);
         if (!memo) return;
-        const a = await access();
-        if (!a) return;
         pendingMemoRemoves.current.add(id);
         pendingMemoAdds.current.delete(id);
         commit((c) => ({ ...c, memos: (c.memos ?? []).filter((m) => m.id !== id), memoFree: [...new Set([...(c.memoFree ?? []), id])] }));
-        try {
-          await patchSpecialShared(a.token, a.calendar, FRIDGE_EVENT, { [memoKey(id)]: '' });
-          pendingMemoRemoves.current.delete(id);
-        } catch (e) {
-          pendingMemoRemoves.current.delete(id);
-          commit((c) => ({ ...c, memos: [memo, ...(c.memos ?? [])].sort((x, y) => y.at - x.at), memoFree: (c.memoFree ?? []).filter((f) => f !== id) }));
-          fail(e);
-        }
-      })();
+        patchSpecialShared(a.token, a.calendar, FRIDGE_EVENT, { [memoKey(id)]: '' }).then(
+          () => pendingMemoRemoves.current.delete(id),
+          (e) => {
+            pendingMemoRemoves.current.delete(id);
+            commit((c) => ({ ...c, memos: [memo, ...(c.memos ?? [])].sort((x, y) => y.at - x.at), memoFree: (c.memoFree ?? []).filter((f) => f !== id) }));
+            fail(e);
+          },
+        );
+      });
     },
-    [access, commit, fail],
+    [commit, fail, withAccess],
   );
 
   /** J'aime ce repas (ou je ne l'aime plus) : visible de tous ceux qui partagent l'agenda. */
@@ -836,6 +844,7 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
     ratingUser: cache.account,
     rateDish,
     syncedAt,
+    pending,
     memoDiag: { account: cache.account, calendarId: cache.calendar?.id, ...fridgeDiag },
     refresh,
     addMemo,

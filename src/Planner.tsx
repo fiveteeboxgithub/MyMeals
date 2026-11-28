@@ -239,7 +239,10 @@ export function Planner(props: PlannerProps) {
       const keys = keysOf(name);
       const previous = dishRating(store.ratings, keys, store.ratingUser).mine ?? null;
       const outcome = await store.rateDish(keys, n);
-      if (outcome !== 'ok') return;
+      if (outcome !== 'ok') {
+        showFlash('Note non enregistrée : la connexion Google a expiré. Touche « Reconnecter » en haut, puis recommence.');
+        return;
+      }
       const undo = () => void store.rateDish(keys, previous);
       if (n === null) showFlash(`Ta note pour « ${name} » est supprimée.`, undo);
       else showFlash(`Ta note pour « ${name} » : ${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n}/5).`, undo);
