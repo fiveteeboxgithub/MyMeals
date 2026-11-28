@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { DuplicatesPage } from './Duplicates';
 import { addToBlacklist, blacklistedKeys, parseBlacklist, removeFromList, type BlacklistFilter } from './lib/blacklist';
 import { dishKeyOf, notesByDish } from './lib/notes';
+import { appendIdea, removeIdeaLine } from './lib/tryIdeas';
 import { averageRatings, dishRating, ratingKeys, type DishRating } from './lib/ratings';
 import { addDays, todayIso } from './lib/dates';
 import { setMealTimes, type CalendarInfo, type TimedEvent } from './lib/google';
@@ -137,6 +138,36 @@ export function Planner(props: PlannerProps) {
   );
   const ideas = useMemo(() => parseIdeas(shared.ideasText), [shared.ideasText]);
   const eatenIdeas = useMemo(() => ideas.filter((idea) => dishes.byKey.has(normalize(idea))), [ideas, dishes]);
+  // « Et si on essayait… » : les idées pas encore prévues dans un repas, la plus ancienne d'abord.
+  const pendingIdeas = useMemo(() => ideas.filter((idea) => !dishes.byKey.has(normalize(idea))), [ideas, dishes]);
+  const ideasTextRef = useRef(shared.ideasText);
+  ideasTextRef.current = shared.ideasText;
+  /** Ajoute une idée à essayer (sans relancer les tirages en cours). */
+  const addIdea = useCallback(
+    (idea: string): 'ok' | 'full' => {
+      const next = appendIdea(ideasTextRef.current, idea);
+      if (next === null) return 'full';
+      ideasTextRef.current = next;
+      update({ ideasText: next });
+      return 'ok';
+    },
+    [update],
+  );
+  /** Retire une idée de la liste, avec « Annuler ». */
+  const removeIdea = useCallback(
+    (idea: string) => {
+      const previous = ideasTextRef.current;
+      const next = removeIdeaLine(previous, idea);
+      if (next === previous) return;
+      ideasTextRef.current = next;
+      update({ ideasText: next });
+      showFlash(`Idée « ${idea} » retirée.`, () => {
+        ideasTextRef.current = previous;
+        update({ ideasText: previous });
+      });
+    },
+    [update, showFlash],
+  );
 
   /** Ajoute un plat à la liste noire depuis une proposition, avec de quoi annuler. */
   const blacklistDish = useCallback(
@@ -341,6 +372,9 @@ export function Planner(props: PlannerProps) {
           today={today}
           shared={shared}
           ideas={ideas}
+          pendingIdeas={pendingIdeas}
+          onAddIdea={addIdea}
+          onRemoveIdea={removeIdea}
           slotMode={slotMode}
           pendingOnly={pendingOnly}
           showImages={showImages}

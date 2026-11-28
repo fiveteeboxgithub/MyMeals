@@ -47,6 +47,8 @@ export interface Suggestion {
   favorite?: boolean;
   /** Moyenne des notes (1 à 5) données à ce plat, s'il en a. */
   rating?: number;
+  /** Idée « Et si on essayait… » (un plat jamais mangé, noté par vous), proposée une fois par semaine. */
+  idea?: boolean;
   /** Jours écoulés depuis la dernière fois (s'il a déjà été mangé). */
   daysSince?: number;
   reason: string;

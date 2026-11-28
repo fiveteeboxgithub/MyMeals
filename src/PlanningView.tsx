@@ -25,6 +25,8 @@ import { SLOTS, type Meal, type MealStore, type Slot } from './lib/types';
 import { weekText } from './lib/weekText';
 import { Breakable } from './Breakable';
 import { SlotPicker } from './SlotPicker';
+import { TryIdeas } from './TryIdeas';
+import { pickIdeaSlot } from './lib/tryIdeas';
 import { LikeMark } from './LikeMark';
 import { likeVisible } from './lib/people';
 import { DishThumb } from './DishThumb';
@@ -62,6 +64,10 @@ interface PlanningProps {
   today: string;
   shared: SharedSettings;
   ideas: string[];
+  /** Idées « Et si on essayait… » pas encore prévues, la plus ancienne d'abord. */
+  pendingIdeas: string[];
+  onAddIdea: (idea: string) => 'ok' | 'full';
+  onRemoveIdea: (idea: string) => void;
   slotMode: SlotMode;
   pendingOnly: boolean;
   showImages: boolean;
@@ -219,6 +225,9 @@ export function PlanningView(props: PlanningProps) {
   const [rejected, setRejected] = useState<Record<string, string[]>>({});
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [ideasOpen, setIdeasOpen] = useState(false);
+  // Semaines où l'idée de la semaine a été écartée avec ↻ (elle reviendra une autre semaine).
+  const [ideaRefused, setIdeaRefused] = useState<ReadonlySet<string>>(new Set());
   // Choix d'un autre créneau : pour accepter une proposition ailleurs, ou déplacer un repas prévu.
   const [picking, setPicking] = useState<Picking | null>(null);
   // Change à chaque ouverture de l'application, pour ne pas revoir le même tirage.
@@ -323,8 +332,16 @@ export function PlanningView(props: PlanningProps) {
         count(pick.key);
       }
     }
+    // « Et si on essayait… » : une idée par semaine, la plus ancienne, de préférence un soir de week-end.
+    const idea = props.pendingIdeas[0];
+    if (idea && !ideaRefused.has(monday)) {
+      const target = pickIdeaSlot([...out.keys()], activeSlots);
+      if (target) {
+        out.set(target, { key: normalize(idea), label: idea, variants: [], search: fold(idea), score: 0, count: 0, idea: true, reason: '💡 À essayer · une de vos idées' });
+      }
+    }
     return out;
-  }, [days, monday, today, bySlot, usual, habits, dishes, rejected, skipped, randomness, historyMonths, seed, activeSlots, blacklistKeys, includeBlacklist, favoriteKeys, props.ratingMap, shared.useRatings]);
+  }, [days, monday, today, bySlot, usual, habits, dishes, rejected, skipped, randomness, historyMonths, seed, activeSlots, blacklistKeys, includeBlacklist, favoriteKeys, props.ratingMap, shared.useRatings, props.pendingIdeas, ideaRefused]);
 
   /** Un créneau attend une décision s'il est à venir, vide, non retiré et habituellement rempli. */
   const needsDecision = (date: string, slot: Slot) => {
@@ -390,6 +407,7 @@ export function PlanningView(props: PlanningProps) {
   function nextProposal(key: string) {
     const proposal = proposals.get(key);
     if (overrides[key]) dropOverride(key);
+    else if (proposal?.idea) setIdeaRefused((refused) => new Set(refused).add(monday));
     else if (proposal) setRejected({ ...rejected, [key]: [...(rejected[key] ?? []), proposal.key] });
   }
 
@@ -649,6 +667,9 @@ export function PlanningView(props: PlanningProps) {
         <button className="chip" onClick={() => void shareWeek()}>
           Partager la semaine
         </button>
+        <button className="chip" onClick={() => setIdeasOpen(true)} title="Noter un plat jamais mangé à essayer">
+          💡 Et si on essayait…{props.pendingIdeas.length > 0 ? ` (${props.pendingIdeas.length})` : ''}
+        </button>
         <button
           className="chip layout-chip"
           onClick={() => props.setWeekLayout(props.weekLayout === 'columns' ? 'list' : 'columns')}
@@ -755,6 +776,9 @@ export function PlanningView(props: PlanningProps) {
                                 hint="choisir le jour, midi ou soir"
                                 onClick={() => setPicking({ mode: 'accept', name: shown.name, from: key, override: !!override })}
                               />
+                              {proposal.idea && !override && (
+                                <MenuItem icon="🗑️" label="Retirer cette idée" hint="de la liste « Et si on essayait… »" onClick={() => props.onRemoveIdea(proposal.label)} />
+                              )}
                               <MenuItem icon="✨" label="Surprise Me" hint="un plat jamais noté" onClick={() => surpriseSlot(key, date)} />
                               <MenuItem icon="🕰️" label="Un plat oublié" hint="souvent mangé, plus depuis un an" onClick={() => forgottenSlot(key, date, slot)} />
                               {blacklistKeys.size > 0 && (
@@ -864,6 +888,9 @@ export function PlanningView(props: PlanningProps) {
           }}
           onClose={() => setPicking(null)}
         />
+      )}
+      {ideasOpen && (
+        <TryIdeas ideas={props.pendingIdeas} dishes={dishes} onAdd={props.onAddIdea} onRemove={props.onRemoveIdea} onClose={() => setIdeasOpen(false)} />
       )}
     </>
   );

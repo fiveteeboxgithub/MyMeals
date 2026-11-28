@@ -1310,3 +1310,37 @@ describe('Notes des plats', () => {
     expect(eventToMeal({ id: ratingsEventId('a@x.fr'), summary: 'notes', start: { date: '2100-01-10' } })).toBeNull();
   });
 });
+
+describe('Et si on essayait…', () => {
+  it('signale un plat déjà mangé ou ressemblant', async () => {
+    const { similarDishes } = await import('./tryIdeas');
+    const meals: Meal[] = [
+      { id: '1', date: '2026-01-01', slot: 'soir', name: 'crumble aux pommes', source: 'google' },
+      { id: '2', date: '2026-02-01', slot: 'soir', name: 'crumble aux pommes', source: 'google' },
+      { id: '3', date: '2026-03-01', slot: 'soir', name: 'poulet yassa', source: 'google' },
+    ];
+    const index = buildIndex(meals);
+    expect(similarDishes('Crumble pommes', index)).toEqual([{ label: 'crumble aux pommes', count: 2, exact: true }]);
+    expect(similarDishes('crumble', index)[0]).toMatchObject({ label: 'crumble aux pommes', exact: false });
+    expect(similarDishes('poulet yasa', index)[0]).toMatchObject({ label: 'poulet yassa', exact: false });
+    expect(similarDishes('risotto aux cèpes', index)).toEqual([]);
+  });
+
+  it('ajoute à la fin, retire sans tenir compte de l’écriture, refuse une liste trop longue', async () => {
+    const { appendIdea, removeIdeaLine } = await import('./tryIdeas');
+    expect(appendIdea('poulet yassa\n', 'risotto  aux cèpes')).toBe('poulet yassa\nrisotto aux cèpes');
+    expect(appendIdea('', 'pho')).toBe('pho');
+    expect(appendIdea('x'.repeat(3499), 'pho')).toBeNull();
+    expect(removeIdeaLine('poulet yassa\nRisotto aux cèpes\npho', 'risotto cèpe')).toBe('poulet yassa\npho');
+  });
+
+  it('choisit un soir de week-end, sinon le premier créneau libre', async () => {
+    const { pickIdeaSlot } = await import('./tryIdeas');
+    // 2026-11-23 est un lundi.
+    const keys = ['2026-11-24|soir', '2026-11-28|midi', '2026-11-28|soir', '2026-11-29|soir'];
+    expect(pickIdeaSlot(keys, ['midi', 'soir'])).toBe('2026-11-28|soir');
+    expect(pickIdeaSlot(['2026-11-24|midi', '2026-11-29|midi'], ['midi'])).toBe('2026-11-29|midi');
+    expect(pickIdeaSlot(['2026-11-24|soir', '2026-11-25|soir'], ['soir'])).toBe('2026-11-24|soir');
+    expect(pickIdeaSlot([], ['soir'])).toBeUndefined();
+  });
+});

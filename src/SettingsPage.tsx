@@ -270,8 +270,8 @@ export function SettingsPage(props: SettingsProps) {
           />
         </label>
         <p className="blacklist-help">
-          « Surprise Me » les propose avec les idées du catalogue, un peu plus souvent. Une idée disparaît d'elle-même dès qu'elle
-          apparaît dans tes repas.
+          La même liste que « 💡 Et si on essayait… » du planning : une idée par semaine y est proposée (la plus ancienne
+          d'abord), et « Surprise Me » les propose aussi. Une idée disparaît d'elle-même dès qu'elle apparaît dans tes repas.
           {props.ideas.length > 0 && (
             <>
               {' '}

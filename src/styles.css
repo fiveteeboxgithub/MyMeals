@@ -2514,3 +2514,32 @@ html {
   color: #b07d0a;
   padding: 0 2px;
 }
+
+/* « Et si on essayait… » */
+.idea-hint {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 0.85rem;
+}
+.idea-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.idea-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.idea-list li small {
+  display: inline;
+  color: var(--muted);
+}
+.idea-list .postit-del {
+  color: var(--muted);
+}

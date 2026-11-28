@@ -225,6 +225,22 @@ Le nom du plat en titre, l'étoile des favoris à droite, l'image avec sa source
 Les messages avec « Annuler » sont un bandeau fixe en haut de l'écran : ils restent atteignables même quand une
 fenêtre est ouverte.
 
+## Et si on essayait…
+
+Une idée de plat **jamais mangé** vous vient en tête ? Le bouton **« 💡 Et si on essayait… »** du planning (à côté de
+« Partager la semaine », avec le nombre d'idées en attente) ouvre une fenêtre pour la noter, et montre la liste des
+idées en attente, chacune avec sa poubelle (« Annuler » la remet).
+
+- **Pendant la saisie**, un plat déjà mangé ou qui y ressemble est signalé (« Déjà mangé : « lasagnes » (63 fois) »,
+  « Ressemble à « blanquette » »), sans empêcher de l'ajouter.
+- **Une idée par semaine** est proposée dans le planning, marquée « 💡 À essayer » : la plus ancienne de la liste, de
+  préférence un soir de week-end libre (un midi en mode « midi seulement »), sinon le premier créneau libre à venir. Elle
+  respecte les créneaux affichés, « Pas de repas » et les jours passés.
+- **↻** l'écarte pour cette semaine seulement (elle revient une autre semaine) ; **⋯ → « Retirer cette idée »** la
+  supprime de la liste ; **✓** (ou la choisir à la main) la prévoit, et elle quitte alors la liste.
+- C'est la même liste que **Réglages → Mes idées** (texte libre, une idée par ligne, partagé via l'agenda, environ
+  3 500 caractères) ; « Surprise Me » continue aussi d'y piocher.
+
 ## Noter les plats
 
 Chaque personne peut donner **une note de 1 à 5 à chaque plat** (et non à chaque repas) : la note est la même pour
