@@ -1344,3 +1344,16 @@ describe('Et si on essayait…', () => {
     expect(pickIdeaSlot([], ['soir'])).toBeUndefined();
   });
 });
+
+describe('Carte « Ce soir »', () => {
+  it('montre ce midi, puis ce soir, puis demain', async () => {
+    const { nextMealSlot } = await import('../PlanningView');
+    const times = { midi: '13:00', soir: '20:00' } as const;
+    const at = (h: number, m = 0) => new Date(2026, 11, 4, h, m);
+    expect(nextMealSlot('2026-12-04', ['midi', 'soir'], times, at(11))?.label).toBe('Ce midi');
+    expect(nextMealSlot('2026-12-04', ['midi', 'soir'], times, at(15))?.label).toBe('Ce soir');
+    expect(nextMealSlot('2026-12-04', ['soir'], times, at(9))).toMatchObject({ label: 'Ce soir', key: '2026-12-04|soir' });
+    expect(nextMealSlot('2026-12-04', ['midi', 'soir'], times, at(23))).toMatchObject({ label: 'Demain midi', date: '2026-12-05' });
+    expect(nextMealSlot('2026-12-04', ['soir'], times, at(22, 30))).toMatchObject({ label: 'Demain soir' });
+  });
+});

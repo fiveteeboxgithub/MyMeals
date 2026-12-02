@@ -2543,3 +2543,56 @@ html {
 .idea-list .postit-del {
   color: var(--muted);
 }
+
+/* Carte « Ce soir » */
+.tonight {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+}
+.tonight-main {
+  width: 100%;
+  margin-top: 6px;
+  padding: 0;
+  text-align: left;
+}
+.tonight-main .dish-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
+.tonight-main strong {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+.tonight-main .tonight-proposal {
+  font-style: italic;
+  color: var(--muted);
+}
+.tonight .others {
+  margin: 8px 0 0;
+}
+.tonight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (min-width: 1000px) {
+  .app.wide .tonight {
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .app.wide .tonight-main {
+    flex-direction: row;
+  }
+  .app.wide .tonight-main .dish-thumb {
+    width: 64px;
+    height: 64px;
+  }
+}

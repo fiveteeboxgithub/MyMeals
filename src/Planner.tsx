@@ -106,6 +106,8 @@ export function Planner(props: PlannerProps) {
   // Fridge memo : la fenêtre s'ouvre collée en haut de l'écran, ou en bas (par défaut).
   const [memoOnTop, setMemoOnTop] = useState(() => readPref(KEYS.memoOnTop) === '1');
   // Fridge memo toujours visible en tête du planning, sans ouvrir la fenêtre.
+  // Carte « Ce soir » en tête du planning (par défaut).
+  const [showTonight, setShowTonight] = useState(() => readPref(KEYS.tonight) !== '0');
   const [memoAlways, setMemoAlways] = useState(() => readPref(KEYS.memoAlways) === '1');
   const [showImages, setShowImages] = useState(() => readPref(KEYS.images) !== '0');
   const [flash, setFlash] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -380,6 +382,7 @@ export function Planner(props: PlannerProps) {
           showImages={showImages}
           weekLayout={weekLayout}
           setWeekLayout={setWeekLayout}
+          showTonight={showTonight}
           skipped={skipped}
           setSkip={setSkip}
           blacklistKeys={blacklistKeys}
@@ -419,6 +422,11 @@ export function Planner(props: PlannerProps) {
           }}
           weekLayout={weekLayout}
           setWeekLayout={setWeekLayout}
+          showTonight={showTonight}
+          setShowTonight={(value) => {
+            setShowTonight(value);
+            writePref(KEYS.tonight, value ? '1' : '0');
+          }}
           memoAlways={memoAlways}
           setMemoAlways={(value) => {
             setMemoAlways(value);

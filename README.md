@@ -327,6 +327,19 @@ choisi un plat et qui l'aime.
 - Il faut être connecté avec Google ; sans connexion (import de fichier), aucune de ces fonctions n'apparaît. La
   première synchronisation après la mise à jour relit tout l'agenda une fois.
 
+## Carte « Ce soir »
+
+En haut du planning, le **prochain repas** en grand : « Ce midi » tant que le midi n'est pas passé (jusqu'à 1 h 30 après
+l'heure du midi réglée), puis « Ce soir » (jusqu'à 2 h après l'heure du soir), puis « Demain midi / soir ». Elle tient
+compte de Midi / Soir / Les deux.
+
+- **Plat prévu** : son nom et son image ; toucher la carte ouvre sa fiche.
+- **Pas encore décidé** : la proposition, avec **✓ Choisir**, **↻ Autre idée** et **∅ Pas de repas**.
+- Les événements des autres agendas au même moment s'y affichent aussi.
+- Elle n'apparaît que sur la semaine qui contient ce repas. Quand elle est affichée, la page ne descend plus d'elle-même
+  jusqu'au jour d'aujourd'hui (la carte montre déjà le repas du moment). Réglages → Planning → « Carte « Ce soir » en
+  haut du planning » la masque, et la page descend alors de nouveau jusqu'à aujourd'hui. Réglage propre à chaque appareil.
+
 ## Jours passés
 
 Dans un jour passé, un créneau sans repas n'est pas affiché du tout (ni « + Ajouter », ni les événements des autres

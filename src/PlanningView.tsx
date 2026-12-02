@@ -72,6 +72,8 @@ interface PlanningProps {
   pendingOnly: boolean;
   showImages: boolean;
   weekLayout: WeekLayout;
+  /** Carte « Ce soir » en tête du planning (sinon la page descend jusqu'au jour d'aujourd'hui). */
+  showTonight: boolean;
   setWeekLayout: (layout: WeekLayout) => void;
   /** Créneaux marqués « Pas de repas » (partagés avec les réglages). */
   skipped: ReadonlySet<string>;
@@ -403,6 +405,9 @@ export function PlanningView(props: PlanningProps) {
     });
   }
 
+  // « Ce soir » : le prochain repas (ce midi tant qu'il n'est pas passé, puis ce soir, puis demain).
+  const tonight = nextMealSlot(today, activeSlots, { midi: shared.lunchTime, soir: shared.dinnerTime });
+
   /** Une autre proposition pour le créneau (la même que le bouton ↻ de la ligne). */
   function nextProposal(key: string) {
     const proposal = proposals.get(key);
@@ -553,7 +558,8 @@ export function PlanningView(props: PlanningProps) {
   useEffect(() => {
     const el = weekRef.current;
     if (loading || !el || scrolledFor.current === monday) return;
-    if (monday !== thisMonday || getComputedStyle(el).display === 'grid') {
+    // La carte « Ce soir » montre déjà le repas du moment en haut : inutile de faire défiler.
+    if (props.showTonight || monday !== thisMonday || getComputedStyle(el).display === 'grid') {
       scrolledFor.current = monday;
       return;
     }
@@ -566,7 +572,7 @@ export function PlanningView(props: PlanningProps) {
     // La page a déjà été défilée (par l'utilisateur) : on ne la déplace pas.
     if (window.scrollY > 0) return;
     window.scrollTo({ top: Math.max(0, window.scrollY + day.getBoundingClientRect().top - 12) });
-  }, [monday, thisMonday, loading, props.weekLayout, visibleDays.length]);
+  }, [monday, thisMonday, loading, props.weekLayout, visibleDays.length, props.showTonight]);
 
   // Changer de semaine : la semaine affichée glisse hors de l'écran, la nouvelle arrive du côté opposé.
   const weekRef = useRef<HTMLElement>(null);
@@ -641,6 +647,21 @@ export function PlanningView(props: PlanningProps) {
 
   return (
     <>
+      {props.showTonight && tonight && days.includes(tonight.date) && (
+        <TonightCard
+          {...tonight}
+          planned={bySlot.get(tonight.key)}
+          shown={!bySlot.has(tonight.key) && !skipped.has(tonight.key) ? shownFor(tonight.key) : undefined}
+          skipped={skipped.has(tonight.key)}
+          others={others.get(tonight.key)}
+          showImages={props.showImages}
+          onOpen={() => setEditing({ date: tonight.date, slot: tonight.slot, fromProposal: !bySlot.has(tonight.key) })}
+          onAccept={(name) => accept(tonight.date, tonight.slot, name)}
+          onNext={() => nextProposal(tonight.key)}
+          onSkip={(skip) => (skip ? skipSlot(tonight.key, tonight.date, tonight.slot) : setSkip(tonight.key, false))}
+        />
+      )}
+
       <nav className="week-nav" aria-label="Semaine affichée">
         <button onClick={() => goToWeek(addDays(monday, -7))} aria-label="Semaine précédente">
           ‹
@@ -893,5 +914,95 @@ export function PlanningView(props: PlanningProps) {
         <TryIdeas ideas={props.pendingIdeas} dishes={dishes} onAdd={props.onAddIdea} onRemove={props.onRemoveIdea} onClose={() => setIdeasOpen(false)} />
       )}
     </>
+  );
+}
+
+/** Le prochain repas à venir : ce midi (jusqu'à 1 h 30 après l'heure du midi), ce soir (jusqu'à 2 h après), sinon demain. */
+export function nextMealSlot(
+  today: string,
+  activeSlots: Slot[],
+  times: Record<Slot, string>,
+  now: Date = new Date(),
+): { date: string; slot: Slot; key: string; label: string } | null {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const at = (time: string) => {
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + m;
+  };
+  const grace: Record<Slot, number> = { midi: 90, soir: 120 };
+  const tomorrow = addDays(today, 1);
+  for (const date of [today, tomorrow]) {
+    for (const slot of SLOTS) {
+      if (!activeSlots.includes(slot)) continue;
+      if (date === today && minutes > at(times[slot]) + grace[slot]) continue;
+      const label = date === today ? (slot === 'midi' ? 'Ce midi' : 'Ce soir') : `Demain ${slot === 'midi' ? 'midi' : 'soir'}`;
+      return { date, slot, key: `${date}|${slot}`, label };
+    }
+  }
+  return null;
+}
+
+/** Carte du prochain repas, en grand en tête du planning. */
+function TonightCard(props: {
+  date: string;
+  slot: Slot;
+  label: string;
+  planned?: Meal[];
+  shown?: ShownProposal;
+  skipped: boolean;
+  others?: OtherEvent[];
+  showImages: boolean;
+  onOpen: () => void;
+  onAccept: (name: string) => void;
+  onNext: () => void;
+  onSkip: (skip: boolean) => void;
+}) {
+  const { label, planned, shown, skipped, others } = props;
+  const name = planned ? planned.map((m) => m.name).join(' + ') : shown?.name;
+  return (
+    <section className="tonight" aria-label={label}>
+      <small className="eyebrow">
+        {label} · {dayName(props.date).toLowerCase()} {shortDate(props.date)}
+      </small>
+      {name ? (
+        <button className="tonight-main with-thumb" onClick={props.onOpen}>
+          <DishThumb name={planned ? planned[0].name : name} enabled={props.showImages} />
+          <span className="meal-text">
+            <strong className={planned ? '' : 'tonight-proposal'}>
+              <Breakable text={name} />
+            </strong>
+            <small>{planned ? 'Prévu' : `Proposition · ${shown?.note ?? ''}`}</small>
+          </span>
+        </button>
+      ) : (
+        <button className="tonight-main" onClick={props.onOpen}>
+          <span className="meal-text">
+            <strong className="tonight-proposal">{skipped ? 'Pas de repas' : 'Rien de prévu'}</strong>
+            <small>{skipped ? 'Créneau retiré' : 'Touche pour choisir un plat'}</small>
+          </span>
+        </button>
+      )}
+      {others && others.length > 0 && <OtherEvents events={others} compact />}
+      {!planned && shown && (
+        <div className="tonight-actions">
+          <button className="ghost-btn primary" onClick={() => props.onAccept(shown.name)}>
+            ✓ Choisir
+          </button>
+          <button className="ghost-btn" onClick={props.onNext}>
+            ↻ Autre idée
+          </button>
+          <button className="ghost-btn" onClick={() => props.onSkip(true)}>
+            ∅ Pas de repas
+          </button>
+        </div>
+      )}
+      {skipped && (
+        <div className="tonight-actions">
+          <button className="ghost-btn" onClick={() => props.onSkip(false)}>
+            Remettre ce créneau
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

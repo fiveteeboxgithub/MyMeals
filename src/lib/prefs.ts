@@ -20,6 +20,7 @@ export const KEYS = {
   weekLayout: 'mymeals.weekLayout',
   memoOnTop: 'mymeals.memo.top',
   memoAlways: 'mymeals.memo.always',
+  tonight: 'mymeals.tonight',
 } as const;
 
 export function readPref(key: string): string | null {

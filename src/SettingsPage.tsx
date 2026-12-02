@@ -44,6 +44,8 @@ interface SettingsProps {
   setPendingOnly: (value: boolean) => void;
   weekLayout: WeekLayout;
   setWeekLayout: (layout: WeekLayout) => void;
+  showTonight: boolean;
+  setShowTonight: (value: boolean) => void;
   memoAlways: boolean;
   setMemoAlways: (value: boolean) => void;
   memoOnTop: boolean;
@@ -107,6 +109,13 @@ export function SettingsPage(props: SettingsProps) {
           ))}
         </div>
         <p className="blacklist-help">Sur ordinateur : la semaine en sept colonnes, ou en liste verticale comme sur téléphone.</p>
+        <Switch checked={props.showTonight} onChange={props.setShowTonight}>
+          Carte « Ce soir » en haut du planning
+        </Switch>
+        <p className="blacklist-help">
+          Le prochain repas en grand (ce midi, ce soir ou demain), avec ✓ / ↻ s'il n'est pas encore décidé. Sans elle, la page
+          descend d'elle-même jusqu'au jour d'aujourd'hui. Réglage propre à cet appareil.
+        </p>
         <Switch checked={props.showImages} onChange={props.setShowImages}>
           Images des plats (Wikipédia)
         </Switch>
