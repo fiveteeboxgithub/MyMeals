@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { longDate } from './lib/dates';
 import { useGoogleMeals } from './lib/googleStore';
 import { parseIcs } from './lib/ics';
-import { useLocalMemos, useLocalRatings, useMeals } from './lib/store';
+import { useLocalMemos, useLocalRatings, useLocalRecipes, useMeals } from './lib/store';
 import { Notice } from './Notice';
 import { Planner } from './Planner';
 
@@ -74,6 +74,7 @@ function GoogleApp() {
 function LocalApp() {
   const memoStore = useLocalMemos();
   const ratingStore = useLocalRatings();
+  const recipeStore = useLocalRecipes();
   const { meals, importMeals, setSlot, addMeal, clearSlot, removeMeal, clearAll, renameMeals, setNote, moveMeal } = useMeals();
   const [notice, setNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -114,7 +115,7 @@ function LocalApp() {
 
   return (
     <Planner
-      store={{ meals, setSlot, addMeal, clearSlot, removeMeal, renameMeals, setNote, moveMeal, toggleLike: () => undefined, ...memoStore, ...ratingStore }}
+      store={{ meals, setSlot, addMeal, clearSlot, removeMeal, renameMeals, setNote, moveMeal, toggleLike: () => undefined, ...memoStore, ...ratingStore, ...recipeStore }}
       headerAction={importButton}
       banner={
         <>

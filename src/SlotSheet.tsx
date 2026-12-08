@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BlacklistFilter } from './lib/blacklist';
 import { dayName, shortDate } from './lib/dates';
 import { DishPicture } from './DishThumb';
+import { RecipeButton } from './RecipeSheet';
 import { Icon, type IconName } from './Icons';
 import { useScrollLock } from './useScrollLock';
 import { MAX_NOTE_CHARS, dishKeyOf, splitLinks, type PastNote } from './lib/notes';
@@ -179,6 +180,7 @@ export function SlotSheet(sheetProps: SheetProps) {
               <Act icon="refresh" onClick={props.onNextProposal}>
                 Autre proposition
               </Act>
+              <RecipeButton name={chosenName || proposal.name} />
               <Act icon="pencil" pressed={draftName !== null} onClick={() => setDraftName(draftName === null ? proposal.name : null)}>
                 {draftName === null ? 'Modifier le nom' : 'Annuler la modification'}
               </Act>
@@ -406,6 +408,7 @@ function MealCard(props: SheetProps & { meal: Meal; onRemove: () => void }) {
             {likedBy(meal, props.me) ? "Je n'aime plus" : "J'aime"}
           </Act>
         )}
+        <RecipeButton name={meal.name} />
         <Act icon="refresh" disabled={pending} onClick={() => props.onRerollMeal(meal)} title="Remplacer par un autre plat tiré au hasard">
           Autre plat
         </Act>

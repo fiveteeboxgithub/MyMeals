@@ -3,6 +3,8 @@ import { DuplicatesPage } from './Duplicates';
 import { addToBlacklist, blacklistedKeys, parseBlacklist, removeFromList, type BlacklistFilter } from './lib/blacklist';
 import { dishKeyOf, notesByDish } from './lib/notes';
 import { appendIdea, removeIdeaLine } from './lib/tryIdeas';
+import { findRecipe, recipeAfterRename, similarRecipe } from './lib/recipes';
+import { RecipesContext, type RecipesAccess } from './RecipeSheet';
 import { averageRatings, dishRating, ratingKeys, type DishRating } from './lib/ratings';
 import { addDays, todayIso } from './lib/dates';
 import { setMealTimes, type CalendarInfo, type TimedEvent } from './lib/google';
@@ -79,7 +81,28 @@ interface PlannerProps {
 }
 
 export function Planner(props: PlannerProps) {
-  const { store } = props;
+  const baseStore = props.store;
+  const baseRef = useRef(baseStore);
+  baseRef.current = baseStore;
+  /**
+   * Renommer tous les repas d'un plat (fusion de doublons, correction d'un nom) fait suivre sa recette : elle passe
+   * au nouveau nom s'il n'en a pas. Pas quand un repas devient un autre plat (« Autre plat »).
+   */
+  const renameMeals = useCallback<MealStore['renameMeals']>(async (ids, name, options) => {
+    const before = baseRef.current;
+    const wanted = new Set(ids);
+    const oldNames = before.meals.filter((m) => wanted.has(m.id)).map((m) => m.name);
+    const result = await before.renameMeals(ids, name, options);
+    if (result.renamed === 0 || options?.changeDish) return result;
+    const stillUsed = (key: string) => before.meals.some((m) => !wanted.has(m.id) && normalize(m.name) === key);
+    const plan = recipeAfterRename(before.recipes, oldNames, name, stillUsed);
+    if (plan.move && !findRecipe(before.recipes, keysRef.current(name))) {
+      const moved = await before.saveRecipe([plan.move.key], plan.move.name, plan.move);
+      if (moved === 'ok' && plan.drop) await before.saveRecipe([plan.drop], '', null);
+    }
+    return result;
+  }, []);
+  const store = useMemo<MealStore>(() => ({ ...baseStore, renameMeals }), [baseStore, renameMeals]);
   const [view, setView] = useView();
   const today = todayIso();
   const [memoOpen, setMemoOpen] = useState(false);
@@ -265,6 +288,19 @@ export function Planner(props: PlannerProps) {
   // Notes des plats (1 à 5), une par personne et par plat.
   const ratingMap = useMemo(() => averageRatings(dishes.dishes, store.ratings), [dishes, store.ratings]);
   const keysOf = useCallback((name: string) => ratingKeys(dishes.byKey.get(normalize(name)), name), [dishes]);
+  const keysRef = useRef(keysOf);
+  keysRef.current = keysOf;
+  // Recettes : rattachées au plat (toutes ses écritures), avec la recette d'un plat proche à proposer.
+  const recipesAccess = useMemo<RecipesAccess>(
+    () => ({
+      of: (name) => {
+        const recipe = findRecipe(store.recipes, keysOf(name));
+        return recipe ? { recipe } : { similar: similarRecipe(store.recipes, name, dishes.byKey.get(normalize(name)), dishes) };
+      },
+      save: (name, draft) => store.saveRecipe(keysOf(name), name, draft),
+    }),
+    [store, keysOf, dishes],
+  );
   const ratingOf = useCallback((name: string): DishRating => dishRating(store.ratings, keysOf(name), store.ratingUser), [store.ratings, store.ratingUser, keysOf]);
   /** Note un plat (ou retire ma note) et le confirme dans un message, avec « Annuler ». */
   const rate = useCallback(
@@ -320,6 +356,7 @@ export function Planner(props: PlannerProps) {
 
   return (
     <CustomImagesContext.Provider value={customImages}>
+    <RecipesContext.Provider value={recipesAccess}>
     <div className={`app${view === 'planning' && weekLayout === 'columns' ? ' wide' : ''}`}>
       <header className="top">
         <h1>MyMeals</h1>
@@ -487,6 +524,7 @@ export function Planner(props: PlannerProps) {
         />
       )}
     </div>
+    </RecipesContext.Provider>
     </CustomImagesContext.Provider>
   );
 }

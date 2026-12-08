@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { MAX_MEMO_CHARS, memoRoom, newMemoId, type Memo } from './memos';
 import { LOCAL_RATER, withRating, type Ratings } from './ratings';
-import type { Meal, MemoOutcome, Slot } from './types';
+import { buildRecipe, parseRecipes, recipeKeyFor, withRecipe, type RecipeDraft, type Recipes } from './recipes';
+import type { Meal, MemoOutcome, RecipeOutcome, Slot } from './types';
 
 const STORAGE_KEY = 'mymeals.v1';
 
@@ -97,6 +98,34 @@ export function useLocalRatings() {
     return 'ok';
   };
   return { ratings, ratingUser: LOCAL_RATER, rateDish };
+}
+
+const RECIPES_KEY = 'mymeals.recipes';
+
+/** Recettes sans compte Google : gardées dans ce navigateur. */
+export function useLocalRecipes() {
+  const [recipes, setRecipes] = useState<Recipes>(() => {
+    try {
+      return parseRecipes(JSON.parse(localStorage.getItem(RECIPES_KEY) ?? '{}'));
+    } catch {
+      return {};
+    }
+  });
+  const saveRecipe = async (keys: string[], name: string, draft: RecipeDraft | null): Promise<RecipeOutcome> => {
+    const key = recipeKeyFor(recipes, keys);
+    if (!key) return 'failed';
+    const recipe = draft ? buildRecipe(key, name, draft, undefined, Date.now()) : null;
+    if (recipe === 'full') return 'full';
+    const next = withRecipe(recipes, keys, recipe);
+    setRecipes(next);
+    try {
+      localStorage.setItem(RECIPES_KEY, JSON.stringify(next));
+    } catch {
+      // la recette vaut pour cette session
+    }
+    return 'ok';
+  };
+  return { recipes, saveRecipe };
 }
 
 export function useMeals() {

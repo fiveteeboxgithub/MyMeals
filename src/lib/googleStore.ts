@@ -27,6 +27,9 @@ import {
   FRIDGE_EVENT_ID,
   ratingsKind,
   decodeRatings,
+  recipeKind,
+  decodeRecipe,
+  NotFoundError,
   signIn,
   storedToken,
   writeSettingsEvent,
@@ -37,7 +40,8 @@ import {
 } from './google';
 import { parseSettingsRecord, type SettingsRecord } from './settings';
 import { parseImagesRecord, type ImagesRecord } from './customImages';
-import type { Meal, MealStore, MemoOutcome, Slot } from './types';
+import type { Meal, MealStore, MemoOutcome, RecipeOutcome, Slot } from './types';
+import { RECIPE_EVENT_PREFIX, buildRecipe, parseRecipePayload, recipeEventId, recipeKeyFor, recipePayload, withRecipe, type Recipe, type RecipeDraft, type Recipes } from './recipes';
 import { withNote } from './store';
 import { clearLikes } from './people';
 import { RATINGS_EVENT_PREFIX, parseRatingsPayload, ratingsEventId, ratingsPayload, withRating, type Ratings } from './ratings';
@@ -60,6 +64,9 @@ interface Cache {
   /** Notes des plats de chaque personne, et quel événement de notes appartient à qui. */
   ratings?: Ratings;
   ratingIds?: Record<string, string>;
+  /** Recettes des plats, et quel événement de recette porte quelle clé de plat. */
+  recipes?: Recipes;
+  recipeIds?: Record<string, string>;
   meals: Meal[];
 }
 
@@ -167,6 +174,8 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
   const ratingConfirmed = useRef<Record<string, number> | null>(null);
   const ratingQueue = useRef<Promise<unknown>>(Promise.resolve());
   const ratingBusy = useRef(0);
+  // Recettes en cours d'envoi (clé → nombre d'envois) : une lecture ne doit pas les défaire.
+  const recipeBusy = useRef(new Map<string, number>());
 
   const commit = useCallback((fn: (current: Cache) => Cache) => {
     const next = fn(cacheRef.current);
@@ -260,6 +269,29 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
           // Une note en cours d'envoi ne doit pas être défaite par une lecture.
           if (me && ratingBusy.current > 0) ratings[me] = cacheRef.current.ratings?.[me] ?? {};
           commit((c) => ({ ...c, ratings, ratingIds: ids }));
+        }
+        // Recettes : un événement par plat.
+        const recipeEvents = events.filter((event) => event.id.startsWith(RECIPE_EVENT_PREFIX));
+        if (recipeEvents.length > 0 || full) {
+          const recipes: Recipes = full ? {} : { ...(cacheRef.current.recipes ?? {}) };
+          const ids: Record<string, string> = full ? {} : { ...(cacheRef.current.recipeIds ?? {}) };
+          for (const event of recipeEvents) {
+            const previous = ids[event.id];
+            if (previous) delete recipes[previous];
+            delete ids[event.id];
+            if (event.status === 'cancelled') continue;
+            const parsed = parseRecipePayload(decodeRecipe(event.description));
+            if (!parsed || recipeEventId(parsed.key) !== event.id) continue;
+            recipes[parsed.key] = parsed;
+            ids[event.id] = parsed.key;
+          }
+          // Une recette en cours d'envoi garde ce qui vient d'être saisi.
+          for (const key of recipeBusy.current.keys()) {
+            const local = cacheRef.current.recipes?.[key];
+            if (local) recipes[key] = local;
+            else delete recipes[key];
+          }
+          commit((c) => ({ ...c, recipes, recipeIds: ids }));
         }
         // Les réglages se relisent une fois par session, et quand l'événement spécial a changé.
         if (!settingsLoaded.current || events.some((event) => event.id === SETTINGS_EVENT_ID)) {
@@ -544,6 +576,48 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
         return 'failed';
       } finally {
         ratingBusy.current--;
+      }
+    },
+    [access, commit, fail],
+  );
+
+  /**
+   * Enregistre (ou supprime) la recette d'un plat dans son événement spécial. Affichée tout de suite ; en cas
+   * d'échec, on revient à la recette d'avant.
+   */
+  const saveRecipe = useCallback(
+    async (keys: string[], name: string, draft: RecipeDraft | null): Promise<RecipeOutcome> => {
+      const before = cacheRef.current.recipes ?? {};
+      const key = recipeKeyFor(before, keys);
+      if (!key) return 'failed';
+      const recipe = draft ? buildRecipe(key, name, draft, cacheRef.current.account, Date.now()) : null;
+      if (recipe === 'full') return 'full';
+      const a = await access();
+      if (!a) return 'failed';
+      const previous: Recipe | undefined = before[key];
+      commit((c) => ({ ...c, recipes: withRecipe(c.recipes ?? {}, [key], recipe) }));
+      const busyMap = recipeBusy.current;
+      busyMap.set(key, (busyMap.get(key) ?? 0) + 1);
+      try {
+        if (recipe) {
+          await writeSpecialEvent(a.token, a.calendar, recipePayload(recipe), recipeKind(key, recipe.name));
+        } else {
+          try {
+            await deleteEvent(a.token, a.calendar, recipeEventId(key));
+          } catch (e) {
+            // déjà supprimée (404) ou effacée de l'agenda (410) : c'est ce qu'on voulait
+            if (!(e instanceof NotFoundError) && !(e instanceof SyncExpiredError)) throw e;
+          }
+        }
+        return 'ok';
+      } catch (e) {
+        commit((c) => ({ ...c, recipes: withRecipe(c.recipes ?? {}, [key], previous ?? null) }));
+        fail(e);
+        return 'failed';
+      } finally {
+        const left = (busyMap.get(key) ?? 1) - 1;
+        if (left > 0) busyMap.set(key, left);
+        else busyMap.delete(key);
       }
     },
     [access, commit, fail],
@@ -843,6 +917,8 @@ export function useGoogleMeals(clientId: string, calendarName: string): GoogleMe
     ratings: cache.ratings ?? {},
     ratingUser: cache.account,
     rateDish,
+    recipes: cache.recipes ?? {},
+    saveRecipe,
     syncedAt,
     pending,
     memoDiag: { account: cache.account, calendarId: cache.calendar?.id, ...fridgeDiag },

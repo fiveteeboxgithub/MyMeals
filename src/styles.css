@@ -2596,3 +2596,106 @@ html {
     height: 64px;
   }
 }
+
+/* Recettes */
+.act.has-recipe {
+  border-color: var(--accent);
+}
+.recipe-title {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+}
+.recipe-ingredients {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.recipe-ingredients li {
+  border-bottom: 1px solid var(--line);
+}
+.recipe-ingredients label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.recipe-ingredients input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.recipe-ingredients label.done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.recipe-steps {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.recipe-steps li {
+  padding: 4px 0;
+  line-height: 1.45;
+}
+.recipe-meta {
+  display: block;
+  margin: 12px 0 4px;
+  color: var(--muted);
+}
+.recipe-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.recipe-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.recipe-label small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.sheet .recipe-label textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.recipe-actions {
+  display: flex;
+  gap: 8px;
+}
+.recipe-actions .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-height: 42px;
+}
+.recipe-actions .ghost-btn svg {
+  width: 16px;
+  height: 16px;
+}

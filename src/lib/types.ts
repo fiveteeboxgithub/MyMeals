@@ -1,5 +1,6 @@
 import type { Memo } from './memos';
 import type { Ratings } from './ratings';
+import type { RecipeDraft, Recipes } from './recipes';
 import type { SettingsRecord } from './settings';
 export type { Memo } from './memos';
 export type { ImagesSync } from './customImages';
@@ -47,6 +48,9 @@ export interface MemoDiag {
 /** Résultat d'un ajout ou d'une modification de mémo : « failed » = pas enregistré (connexion, refus de Google). */
 export type MemoOutcome = 'ok' | 'full' | 'empty' | 'failed';
 
+/** Résultat de l'enregistrement d'une recette : « full » = trop longue, « failed » = pas enregistrée. */
+export type RecipeOutcome = 'ok' | 'full' | 'failed';
+
 /** Résultat de l'ajout d'un nom à la liste noire. */
 export type BlacklistOutcome = 'added' | 'already' | 'full';
 
@@ -77,6 +81,13 @@ export interface MealStore {
   ratingUser?: string;
   /** Note un plat (ou retire ma note avec null). `keys[0]` est la clé du plat, les autres ses autres écritures. */
   rateDish: (keys: string[], n: number | null) => Promise<'ok' | 'failed'>;
+  /** Recettes des plats (ingrédients et étapes), par clé de plat. */
+  recipes: Recipes;
+  /**
+   * Enregistre la recette d'un plat (ou la supprime avec null). `keys[0]` est la clé du plat, les autres ses autres
+   * écritures ; une recette déjà rattachée à l'une d'elles est mise à jour sous sa clé.
+   */
+  saveRecipe: (keys: string[], name: string, draft: RecipeDraft | null) => Promise<RecipeOutcome>;
   /** Ce que cet appareil voit de l'événement du Fridge memo (pour comprendre un mémo qui n'arrive pas). */
   memoDiag?: MemoDiag;
   /** Relit l'agenda tout de suite (Google seulement) ; `renewIfNeeded` : renouvelle la connexion si besoin (geste explicite). */

@@ -1,6 +1,7 @@
 import { noteFromDescription } from './notes';
 import { BY_KEY, displayName, likeKey, readLikes } from './people';
 import { RATINGS_EVENT_PREFIX, ratingsEventId } from './ratings';
+import { RECIPE_EVENT_PREFIX, recipeEventId } from './recipes';
 import { addDays } from './dates';
 import { LUNCH_LIMIT_HOUR, type Meal, type Slot } from './types';
 
@@ -385,7 +386,7 @@ export function deleteEvent(token: string, calendar: GoogleCalendar, eventId: st
 
 /** Un événement devient un repas ; renvoie null s'il est annulé, sans titre ou sans date. */
 export function eventToMeal(event: GoogleEvent): Meal | null {
-  if (event.id === SETTINGS_EVENT_ID || event.id === IMAGES_EVENT_ID || event.id === FRIDGE_EVENT_ID || event.id.startsWith(RATINGS_EVENT_PREFIX)) return null;
+  if (event.id === SETTINGS_EVENT_ID || event.id === IMAGES_EVENT_ID || event.id === FRIDGE_EVENT_ID || event.id.startsWith(RATINGS_EVENT_PREFIX) || event.id.startsWith(RECIPE_EVENT_PREFIX)) return null;
   const name = event.summary?.trim();
   if (event.status === 'cancelled' || !name || !event.start) return null;
   // Google renvoie l'heure dans le fuseau de l'agenda : on lit la date et l'heure telles quelles.
@@ -463,6 +464,25 @@ export function ratingsKind(email: string): SpecialEvent {
 /** Relit les notes dans le texte d'un événement de notes. */
 export function decodeRatings(description: string | undefined): unknown {
   return decodeSpecial({ ...SETTINGS_EVENT, marker: RATINGS_MARKER }, description);
+}
+
+const RECIPE_MARKER = 'MYMEALS-RECETTE';
+
+/** Événement spécial de la recette d'un plat (un par plat : deux recettes modifiées en même temps ne s'écrasent pas). */
+export function recipeKind(key: string, name: string): SpecialEvent {
+  return {
+    id: recipeEventId(key),
+    title: `📖 MyMeals : recette de ${name.trim() || key} (ne pas supprimer)`,
+    marker: RECIPE_MARKER,
+    intro: "Recette d'un plat (ingrédients et étapes) saisie dans l'application MyMeals. Ne pas supprimer ni modifier à la main.",
+    tooLong: 'Recette trop longue pour tenir dans l\'agenda : raccourcis-la.',
+    date: '2100-01-20',
+  };
+}
+
+/** Relit une recette dans le texte de son événement. */
+export function decodeRecipe(description: string | undefined): unknown {
+  return decodeSpecial({ ...SETTINGS_EVENT, marker: RECIPE_MARKER }, description);
 }
 
 /** Texte d'un événement spécial : une phrase d'explication puis les données en JSON sur une seule ligne. */

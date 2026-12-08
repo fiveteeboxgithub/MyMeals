@@ -3,6 +3,7 @@ import { addDays, mondayOf, weekday } from './dates';
 import { parseIcs } from './ics';
 import { buildIndex, isTypoOf, normalize, pickProposal, suggest, usualSlots, type Suggestion } from './suggest';
 import type { Meal, Slot } from './types';
+import { buildRecipe, findRecipe, parseRecipePayload, recipeAfterRename, recipeEventId, recipeLines, recipeKeyFor, recipePayload, similarRecipe, withRecipe, type Recipe } from './recipes';
 
 function meal(date: string, slot: Slot, name: string): Meal {
   return { id: `${date}-${slot}-${name}`, date, slot, name, source: 'import' };
@@ -1355,5 +1356,69 @@ describe('Carte « Ce soir »', () => {
     expect(nextMealSlot('2026-12-04', ['soir'], times, at(9))).toMatchObject({ label: 'Ce soir', key: '2026-12-04|soir' });
     expect(nextMealSlot('2026-12-04', ['midi', 'soir'], times, at(23))).toMatchObject({ label: 'Demain midi', date: '2026-12-05' });
     expect(nextMealSlot('2026-12-04', ['soir'], times, at(22, 30))).toMatchObject({ label: 'Demain soir' });
+  });
+});
+
+describe('recettes', () => {
+  const recipe = (name: string, at = 1): Recipe => ({ key: normalize(name), name, ingredients: '200 g de farine', steps: 'Mélanger', at });
+
+  it('rattache la recette au plat, quelle que soit son écriture', () => {
+    const recipes = { [normalize('Gratin dauphinois')]: recipe('Gratin dauphinois') };
+    expect(findRecipe(recipes, [normalize('gratin Dauphinois !')])?.name).toBe('Gratin dauphinois');
+    expect(findRecipe(recipes, [normalize('Gratin de courgettes')])).toBeUndefined();
+  });
+
+  it('retrouve la recette enregistrée sous une autre écriture du plat', () => {
+    const recipes = { 'poulet roti': { ...recipe('x'), key: 'poulet roti' } };
+    expect(recipeKeyFor(recipes, ['four poulet', 'poulet roti'])).toBe('poulet roti');
+    expect(recipeKeyFor({}, ['four poulet', 'poulet roti'])).toBe('four poulet');
+  });
+
+  it("identifiant d'événement valable pour Google (a-v, 0-9) et stable", () => {
+    const id = recipeEventId('dauphinois gratin');
+    expect(id).toMatch(/^[a-v0-9]{5,1024}$/);
+    expect(recipeEventId('dauphinois gratin')).toBe(id);
+  });
+
+  it("relit ce qu'elle écrit et refuse une recette vide", () => {
+    const r: Recipe = { ...recipe('Crêpes'), by: 'a@example.com', at: 42 };
+    expect(parseRecipePayload(JSON.parse(JSON.stringify(recipePayload(r))))).toEqual(r);
+    expect(parseRecipePayload({ k: 'x', i: ' ', s: '' })).toBeNull();
+    expect(parseRecipePayload(null)).toBeNull();
+  });
+
+  it('construit la recette saisie : vide = suppression, trop longue = refus', () => {
+    expect(buildRecipe('k', 'Nom', { ingredients: ' ', steps: '\n' }, undefined, 1)).toBeNull();
+    expect(buildRecipe('k', 'Nom', { ingredients: 'a'.repeat(7000), steps: '' }, undefined, 1)).toBe('full');
+    expect(buildRecipe('k', 'Nom', { ingredients: '3 œufs\n', steps: '' }, 'b@example.com', 5)).toEqual({ key: 'k', name: 'Nom', ingredients: '3 œufs', steps: '', by: 'b@example.com', at: 5 });
+  });
+
+  it('remplace la recette du plat sous toutes ses clés', () => {
+    const next = withRecipe({ a: recipe('a'), b: recipe('b') }, ['a', 'b'], { ...recipe('a'), key: 'a' });
+    expect(Object.keys(next)).toEqual(['a']);
+    expect(withRecipe({ a: recipe('a') }, ['a'], null)).toEqual({});
+  });
+
+  it('découpe les lignes sans puces ni numéros', () => {
+    expect(recipeLines('- 200 g de farine\n\n• 3 œufs\n1. Mélanger\n2) Cuire 30 min\n10 g de sel')).toEqual(['200 g de farine', '3 œufs', 'Mélanger', 'Cuire 30 min', '10 g de sel']);
+  });
+
+  it("propose la recette d'un plat proche, jamais celle d'un plat sans rapport", () => {
+    const index = buildIndex([meal('2024-01-01', 'soir', 'Poulet rôti'), meal('2024-01-02', 'soir', 'Gratin dauphinois')]);
+    const recipes = { [normalize('Poulet rôti au citron')]: recipe('Poulet rôti au citron') };
+    expect(similarRecipe(recipes, 'Poulet rôti', index.byKey.get(normalize('Poulet rôti')), index)?.name).toBe('Poulet rôti au citron');
+    expect(similarRecipe(recipes, 'Gratin dauphinois', index.byKey.get(normalize('Gratin dauphinois')), index)).toBeUndefined();
+  });
+
+  it('fait suivre la recette quand un nom disparaît après un renommage', () => {
+    const recipes = { [normalize('Poulet au four')]: recipe('Poulet au four') };
+    const plan = recipeAfterRename(recipes, ['Poulet au four'], 'Poulet rôti', () => false);
+    expect(plan.move?.key).toBe(normalize('Poulet rôti'));
+    expect(plan.move?.ingredients).toBe('200 g de farine');
+    expect(plan.drop).toBe(normalize('Poulet au four'));
+    // l'ancien nom est encore utilisé ailleurs : il garde sa recette
+    expect(recipeAfterRename(recipes, ['Poulet au four'], 'Poulet rôti', () => true)).toEqual({});
+    // le nouveau nom a déjà une recette : rien ne bouge
+    expect(recipeAfterRename({ ...recipes, [normalize('Poulet rôti')]: recipe('Poulet rôti') }, ['Poulet au four'], 'Poulet rôti', () => false)).toEqual({});
   });
 });

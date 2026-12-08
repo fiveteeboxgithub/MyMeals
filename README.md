@@ -262,6 +262,27 @@ ne pas avoir de note.
   tiennent dans un événement.
 - Sans connexion Google (mode import de fichier), les notes restent dans le navigateur.
 
+## Recettes
+
+Chaque plat peut avoir **une recette** : une liste d'ingrédients avec leur quantité et une liste d'étapes. Le bouton
+**Recette** (ou **Ajouter la recette**) se trouve dans la fenêtre d'un créneau, sur le plat prévu comme sur le plat
+proposé.
+
+- **Saisie en texte libre** : un ingrédient par ligne (« 200 g de farine ») et une étape par ligne. Les puces et
+  numéros tapés en début de ligne sont ignorés ; les étapes sont numérotées automatiquement.
+- **Affichage** : les ingrédients en liste à cocher (pratique en cuisine ou aux courses), les étapes en liste
+  numérotée, avec qui l'a modifiée en dernier. Boutons **Modifier** et **Supprimer la recette**.
+- **Rattachée au plat, pas à l'écriture** : la recette suit le nom normalisé du plat (sans majuscules, accents ni
+  ponctuation), donc « Gratin dauphinois » et « gratin Dauphinois ! » ont la même. Elle vaut aussi pour les autres
+  écritures d'un même plat de l'historique.
+- **Fusion de doublons** : quand tous les repas d'un nom sont renommés (page Doublons, correction d'un nom), sa
+  recette passe au nouveau nom s'il n'en a pas. Pas quand un repas devient un autre plat (« Autre plat »).
+- **Plat proche** : un plat sans recette dont un plat proche en a une (mots inclus, faute de frappe) propose
+  « La reprendre pour ce plat ». Ce n'est jamais automatique.
+- **Stockage** : avec Google, chaque recette est un événement spécial de l'agenda (le 20 janvier 2100, masqué du
+  planning), partagé avec tous ceux qui voient l'agenda ; deux recettes modifiées en même temps ne s'écrasent pas.
+  6 000 caractères au plus par recette. Sans Google, elles restent dans le navigateur.
+
 ## Fridge memo
 
 Un pense-bête partagé, comme les post-it sur un frigo : envies de plats, restes du frigo à finir, courses… en texte
