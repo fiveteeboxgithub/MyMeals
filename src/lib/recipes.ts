@@ -152,3 +152,98 @@ export function buildRecipe(key: string, name: string, draft: RecipeDraft, by: s
   if (ingredients.length + steps.length > MAX_RECIPE_CHARS) return 'full';
   return { key, name: name.trim() || key, ingredients, steps, ...(by ? { by } : {}), at };
 }
+
+/** Sites de recettes en français où chercher un plat (recherche du site, ou Google limité au site). */
+export const RECIPE_SITES: { label: string; url: (dish: string) => string }[] = [
+  { label: 'Marmiton', url: (q) => `https://www.marmiton.org/recettes/recherche.aspx?aqt=${encodeURIComponent(q)}` },
+  { label: '750g', url: (q) => googleSite(q, '750g.com') },
+  { label: 'Cuisine AZ', url: (q) => googleSite(q, 'cuisineaz.com') },
+  { label: 'Journal des Femmes', url: (q) => googleSite(q, 'cuisine.journaldesfemmes.fr') },
+  { label: 'Cuisine Actuelle', url: (q) => googleSite(q, 'cuisineactuelle.fr') },
+  { label: 'Ricardo', url: (q) => googleSite(q, 'ricardocuisine.com') },
+  { label: 'Google', url: (q) => `https://www.google.com/search?q=${encodeURIComponent(`recette ${q}`)}` },
+];
+
+function googleSite(dish: string, site: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(`recette ${dish} site:${site}`)}`;
+}
+
+/** Demande à copier dans une IA : une recette déjà rangée comme l'appli sait la relire. */
+export function aiPrompt(dish: string): string {
+  return (
+    `Donne-moi une recette classique de « ${dish} » pour 4 personnes, en français. ` +
+    'Réponds uniquement avec deux parties : « Ingrédients : » (un ingrédient par ligne, avec la quantité) ' +
+    'puis « Étapes : » (une étape par ligne), sans autre commentaire.'
+  );
+}
+
+/** IA ouvertes avec la demande déjà écrite (rien n'est envoyé par l'appli elle-même). */
+export const RECIPE_AIS: { label: string; url: (dish: string) => string }[] = [
+  { label: 'ChatGPT', url: (q) => `https://chatgpt.com/?q=${encodeURIComponent(aiPrompt(q))}` },
+  { label: 'Claude', url: (q) => `https://claude.ai/new?q=${encodeURIComponent(aiPrompt(q))}` },
+];
+
+/** Lignes d'information d'une page de recette, sans intérêt dans la fiche (« Temps de cuisson : 30 min »…). */
+const META_LINE = /^(?:temps|cuisson|pr[ée]paration|repos|difficult[ée]|co[uû]t|budget|portions?|nombre de|pour\s+\d+|\d+\s+(?:personnes?|parts?|portions?)\b|note\b|avis\b)/;
+
+/** Ligne sans la mise en forme Markdown d'une réponse d'IA (« ## », « ** », « > »). */
+function plain(line: string): string {
+  return line.replace(/^\s*(?:#+|>)\s*/, '').replace(/\*\*|__/g, '').trim();
+}
+
+/** Ligne de titre de partie (« Ingrédients », « Ingrédients pour 4 personnes : », « ## Préparation »…). */
+function headingOf(raw: string): 'ingredients' | 'steps' | null {
+  const t = plain(raw)
+    .toLowerCase()
+    .replace(/\s*:\s*$/, '')
+    .replace(/\s*\([^)]*\)$/, '')
+    .trim();
+  if (t.length > 40) return null;
+  if (/^(?:les\s+)?ingr[ée]dients?(?:\s+pour\s+\d+.*)?$/.test(t)) return 'ingredients';
+  if (/^(?:la\s+|les\s+)?(?:pr[ée]paration|[ée]tapes?|instructions?|m[ée]thode|r[ée]alisation|d[ée]roul[ée]|recette|progression)(?:\s+de la recette)?$/.test(t)) return 'steps';
+  return null;
+}
+
+/** Commence par une quantité : « 200 g », « 3 œufs », « ½ », « une pincée », « 1 c. à soupe »… */
+const QUANTITY = /^(?:[\d½¼¾⅓⅔]|une?\s|deux\s|trois\s|quatre\s|quelques\s|un peu\s|une pinc[ée]e|sel\b|poivre\b)/i;
+
+/**
+ * Range un texte de recette collé (copié d'un site ou d'une réponse d'IA) en ingrédients et étapes, d'après les
+ * titres « Ingrédients » et « Préparation » / « Étapes ». Sans titre, les lignes qui commencent par une quantité
+ * sont des ingrédients et les autres des étapes.
+ */
+export function parseRecipeText(text: string): RecipeDraft {
+  const ingredients: string[] = [];
+  const steps: string[] = [];
+  const loose: string[] = [];
+  let section: 'ingredients' | 'steps' | null = null;
+  let sawHeading = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = plain(raw);
+    if (!line) continue;
+    const heading = headingOf(raw);
+    if (heading) {
+      section = heading;
+      sawHeading = true;
+      continue;
+    }
+    if (META_LINE.test(line.toLowerCase()) && line.length < 60) continue;
+    // « Étape 1 » seul sur sa ligne (copie de Marmiton) ; « Étape 2 : … » garde le texte
+    if (/^[ée]tape\s*\d+\s*:?$/i.test(line)) {
+      section = 'steps';
+      continue;
+    }
+    const cleaned = line.replace(/^[ée]tape\s*\d+\s*[:.-]\s*/i, '').replace(/^\s*(?:[-–•*·]+|\d{1,2}\s*[.)])\s*/, '').trim();
+    if (!cleaned) continue;
+    if (section === 'ingredients') ingredients.push(cleaned);
+    else if (section === 'steps') steps.push(cleaned);
+    else loose.push(cleaned);
+  }
+  // Lignes avant tout titre : rangées d'après leur début (quantité ou non).
+  for (const line of loose) {
+    if (sawHeading && line.length > 80) continue;
+    if (QUANTITY.test(line) && line.length <= 80) ingredients.push(line);
+    else if (!sawHeading) steps.push(line);
+  }
+  return { ingredients: ingredients.join('\n'), steps: steps.join('\n') };
+}

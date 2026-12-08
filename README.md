@@ -272,6 +272,13 @@ proposé.
   numéros tapés en début de ligne sont ignorés ; les étapes sont numérotées automatiquement.
 - **Affichage** : les ingrédients en liste à cocher (pratique en cuisine ou aux courses), les étapes en liste
   numérotée, avec qui l'a modifiée en dernier. Boutons **Modifier** et **Supprimer la recette**.
+- **Trouver la recette ailleurs** : pendant la saisie, le bloc « Trouver la recette sur internet ou avec une IA »
+  ouvre la recherche du plat sur des sites de recettes en français (Marmiton, 750g, Cuisine AZ, Journal des Femmes,
+  Cuisine Actuelle, Ricardo, ou Google), ou ChatGPT / Claude avec une demande déjà écrite (« Copier la demande » pour
+  une autre IA). On copie la recette trouvée, puis **Coller une recette** la range seule en ingrédients et étapes
+  (d'après les titres « Ingrédients », « Préparation », « Étapes », « Étape 1 »… ; sans titre, une ligne qui commence
+  par une quantité est un ingrédient). Les informations comme « Temps de cuisson : 30 min » sont ignorées. L'appli
+  n'envoie rien elle-même : elle ouvre seulement la page dans un nouvel onglet.
 - **Rattachée au plat, pas à l'écriture** : la recette suit le nom normalisé du plat (sans majuscules, accents ni
   ponctuation), donc « Gratin dauphinois » et « gratin Dauphinois ! » ont la même. Elle vaut aussi pour les autres
   écritures d'un même plat de l'historique.

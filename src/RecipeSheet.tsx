@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons';
 import { displayName } from './lib/people';
-import { MAX_RECIPE_CHARS, recipeLines, type Recipe, type RecipeDraft } from './lib/recipes';
+import { MAX_RECIPE_CHARS, RECIPE_AIS, RECIPE_SITES, aiPrompt, parseRecipeText, recipeLines, type Recipe, type RecipeDraft } from './lib/recipes';
 import type { RecipeOutcome } from './lib/types';
 import { useScrollLock } from './useScrollLock';
 
@@ -134,6 +134,15 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
                 void save(draft);
               }}
             >
+              <FindRecipe
+                name={name}
+                empty={!draft.ingredients.trim() && !draft.steps.trim()}
+                onFill={(found) => {
+                  if ((draft.ingredients.trim() || draft.steps.trim()) && !confirm('Remplacer ce qui est déjà saisi par la recette collée ?')) return false;
+                  setDraft(found);
+                  return true;
+                }}
+              />
               {!recipe && similar && !draft.ingredients && !draft.steps && (
                 <p className="idea-hint" role="status">
                   « {similar.name} » a une recette.{' '}
@@ -184,5 +193,101 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Trouver une recette ailleurs : chercher le plat sur des sites de recettes en français, ou le demander à une IA,
+ * puis coller le texte copié pour le ranger en ingrédients et étapes. L'appli n'envoie rien elle-même.
+ */
+function FindRecipe({ name, empty, onFill }: { name: string; empty: boolean; onFill: (draft: RecipeDraft) => boolean }) {
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState('');
+  const [note, setNote] = useState('');
+  const [open, setOpen] = useState(empty);
+
+  function fill() {
+    const found = parseRecipeText(text);
+    if (!found.ingredients && !found.steps) {
+      setNote('Rien à ranger dans ce texte.');
+      return;
+    }
+    if (!onFill(found)) return;
+    setText('');
+    setPasting(false);
+    setOpen(false);
+    const counts = [found.ingredients && `${found.ingredients.split('\n').length} ingrédient(s)`, found.steps && `${found.steps.split('\n').length} étape(s)`].filter(Boolean);
+    setNote(`Rangé : ${counts.join(' et ')}. Relis et corrige avant d'enregistrer.`);
+  }
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(aiPrompt(name));
+      setNote('Demande copiée : colle-la dans ton IA, puis copie sa réponse et touche « Coller une recette ».');
+    } catch {
+      setNote(aiPrompt(name));
+    }
+  }
+
+  return (
+    <>
+    <details className="recipe-find" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Trouver la recette sur internet ou avec une IA</summary>
+      <p className="recipe-find-label">Chercher « {name} » sur</p>
+      <div className="recipe-links">
+        {RECIPE_SITES.map((site) => (
+          <a key={site.label} className="chip-link" href={site.url(name)} target="_blank" rel="noopener noreferrer">
+            {site.label}
+          </a>
+        ))}
+      </div>
+      <p className="recipe-find-label">Demander à une IA</p>
+      <div className="recipe-links">
+        {RECIPE_AIS.map((ai) => (
+          <a key={ai.label} className="chip-link" href={ai.url(name)} target="_blank" rel="noopener noreferrer">
+            {ai.label}
+          </a>
+        ))}
+        <button type="button" className="chip-link" onClick={() => void copyPrompt()}>
+          Copier la demande
+        </button>
+      </div>
+      <p className="recipe-find-help">Copie ensuite la recette trouvée (ingrédients et étapes), puis :</p>
+      {pasting ? (
+        <div className="recipe-paste">
+          <textarea
+            rows={6}
+            value={text}
+            autoFocus
+            aria-label="Texte de la recette à ranger"
+            placeholder="Colle ici le texte copié…"
+            onChange={(e) => {
+              setText(e.target.value);
+              setNote('');
+            }}
+          />
+          <div className="recipe-actions">
+            <button type="button" className="ghost-btn primary" disabled={!text.trim()} onClick={fill}>
+              <Icon name="check" />
+              Ranger dans la fiche
+            </button>
+            <button type="button" className="ghost-btn" onClick={() => setPasting(false)}>
+              Annuler
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="act" onClick={() => setPasting(true)}>
+          <Icon name="note" />
+          Coller une recette
+        </button>
+      )}
+    </details>
+    {note && (
+      <p className="idea-hint" role="status">
+        {note}
+      </p>
+    )}
+    </>
   );
 }

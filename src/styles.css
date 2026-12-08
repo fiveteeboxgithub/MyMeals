@@ -2699,3 +2699,58 @@ html {
   width: 16px;
   height: 16px;
 }
+.recipe-find {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.recipe-find summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.recipe-find-label,
+.recipe-find-help {
+  margin: 10px 0 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.recipe-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+.chip-link:hover {
+  border-color: var(--accent);
+}
+.recipe-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sheet .recipe-paste textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}

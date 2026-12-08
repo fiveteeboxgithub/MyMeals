@@ -3,7 +3,7 @@ import { addDays, mondayOf, weekday } from './dates';
 import { parseIcs } from './ics';
 import { buildIndex, isTypoOf, normalize, pickProposal, suggest, usualSlots, type Suggestion } from './suggest';
 import type { Meal, Slot } from './types';
-import { buildRecipe, findRecipe, parseRecipePayload, recipeAfterRename, recipeEventId, recipeLines, recipeKeyFor, recipePayload, similarRecipe, withRecipe, type Recipe } from './recipes';
+import { buildRecipe, findRecipe, parseRecipePayload, recipeAfterRename, recipeEventId, recipeLines, recipeKeyFor, recipePayload, similarRecipe, parseRecipeText, RECIPE_SITES, RECIPE_AIS, withRecipe, type Recipe } from './recipes';
 
 function meal(date: string, slot: Slot, name: string): Meal {
   return { id: `${date}-${slot}-${name}`, date, slot, name, source: 'import' };
@@ -1420,5 +1420,42 @@ describe('recettes', () => {
     expect(recipeAfterRename(recipes, ['Poulet au four'], 'Poulet rôti', () => true)).toEqual({});
     // le nouveau nom a déjà une recette : rien ne bouge
     expect(recipeAfterRename({ ...recipes, [normalize('Poulet rôti')]: recipe('Poulet rôti') }, ['Poulet au four'], 'Poulet rôti', () => false)).toEqual({});
+  });
+});
+
+describe('coller une recette', () => {
+  it('range une copie de site (titres, « Étape 1 », informations)', () => {
+    const text = [
+      'Gratin dauphinois',
+      'Temps total : 1h30',
+      'Préparation : 20 min',
+      'Ingrédients pour 4 personnes',
+      '1 kg de pommes de terre',
+      '50 cl de crème',
+      "1 gousse d'ail",
+      'Préparation',
+      'Étape 1',
+      'Éplucher les pommes de terre.',
+      'Étape 2',
+      'Disposer dans un plat beurré.',
+    ].join('\n');
+    expect(parseRecipeText(text)).toEqual({
+      ingredients: "1 kg de pommes de terre\n50 cl de crème\n1 gousse d'ail",
+      steps: 'Éplucher les pommes de terre.\nDisposer dans un plat beurré.',
+    });
+  });
+
+  it("range une réponse d'IA en Markdown", () => {
+    const text = '## Ingrédients :\n- **200 g** de farine\n- 3 œufs\n\n**Étapes :**\n1. Mélanger la farine et les œufs.\n2. Cuire 30 minutes.';
+    expect(parseRecipeText(text)).toEqual({ ingredients: '200 g de farine\n3 œufs', steps: 'Mélanger la farine et les œufs.\nCuire 30 minutes.' });
+  });
+
+  it('sans titre : les lignes avec une quantité sont des ingrédients', () => {
+    expect(parseRecipeText('200 g de farine\n2 œufs\nMélanger le tout\nCuire 10 min')).toEqual({ ingredients: '200 g de farine\n2 œufs', steps: 'Mélanger le tout\nCuire 10 min' });
+  });
+
+  it('liens de recherche et des IA avec le nom du plat', () => {
+    expect(RECIPE_SITES.length).toBeGreaterThanOrEqual(5);
+    for (const site of [...RECIPE_SITES, ...RECIPE_AIS]) expect(site.url('Bœuf bourguignon')).toMatch(/^https:\/\/.+B%C5%93uf/);
   });
 });
