@@ -279,6 +279,11 @@ proposé.
   (d'après les titres « Ingrédients », « Préparation », « Étapes », « Étape 1 »… ; sans titre, une ligne qui commence
   par une quantité est un ingrédient). Les informations comme « Temps de cuisson : 30 min » sont ignorées. L'appli
   n'envoie rien elle-même : elle ouvre seulement la page dans un nouvel onglet.
+- **Importer depuis l'adresse d'une page** : avec le relais configuré (Réglages → Recettes, voir
+  [relay/README.md](relay/README.md)), on colle l'adresse d'une recette (Marmiton, 750g, Cuisine AZ, Journal des
+  Femmes, Cuisine Actuelle, Ricardo…) et la fiche se remplit : ingrédients (avec le nombre de parts en tête) et
+  étapes, lus dans les données structurées (schema.org) que ces sites publient. Le lien vers la page d'origine est
+  gardé avec la recette. Une adresse collée dans « Coller une recette » est importée de la même façon.
 - **Rattachée au plat, pas à l'écriture** : la recette suit le nom normalisé du plat (sans majuscules, accents ni
   ponctuation), donc « Gratin dauphinois » et « gratin Dauphinois ! » ont la même. Elle vaut aussi pour les autres
   écritures d'un même plat de l'historique.

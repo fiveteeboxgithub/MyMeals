@@ -3,6 +3,7 @@ import { addDays, mondayOf, weekday } from './dates';
 import { parseIcs } from './ics';
 import { buildIndex, isTypoOf, normalize, pickProposal, suggest, usualSlots, type Suggestion } from './suggest';
 import type { Meal, Slot } from './types';
+import { cleanText, importRecipe, importedToDraft, pageUrl, recipeFromJsonLd, validRelay } from './recipeImport';
 import { buildRecipe, findRecipe, parseRecipePayload, recipeAfterRename, recipeEventId, recipeLines, recipeKeyFor, recipePayload, similarRecipe, parseRecipeText, RECIPE_SITES, RECIPE_AIS, withRecipe, type Recipe } from './recipes';
 
 function meal(date: string, slot: Slot, name: string): Meal {
@@ -827,7 +828,7 @@ describe('réglages partagés et connexion', async () => {
   });
 
   it('valide les réglages venus de l’agenda', () => {
-    const full = { blacklistText: 'kebab\nwafu', includeBlacklist: true, useRatings: true, favoritesText: '', randomness: 4, historyMonths: 120, surprisePeriod: 0, ideasText: 'poulet yassa', lunchTime: '12:30', dinnerTime: '19:45', skippedSlots: '2026-11-20|soir' };
+    const full = { blacklistText: 'kebab\nwafu', includeBlacklist: true, useRatings: true, favoritesText: '', randomness: 4, historyMonths: 120, surprisePeriod: 0, ideasText: 'poulet yassa', lunchTime: '12:30', dinnerTime: '19:45', skippedSlots: '2026-11-20|soir', recipeRelay: 'https://relais.exemple.workers.dev' };
     expect(parseSettingsRecord({ updatedAt: 12, settings: full })).toEqual({ updatedAt: 12, settings: full });
     // Réglages enregistrés par une version plus ancienne : les nouveaux champs prennent leur valeur par défaut.
     const old = parseSettingsRecord({ updatedAt: 12, settings: { blacklistText: 'kebab', includeBlacklist: false, randomness: 3, historyMonths: 60, surprisePeriod: 60 } })!;
@@ -1457,5 +1458,101 @@ describe('coller une recette', () => {
   it('liens de recherche et des IA avec le nom du plat', () => {
     expect(RECIPE_SITES.length).toBeGreaterThanOrEqual(5);
     for (const site of [...RECIPE_SITES, ...RECIPE_AIS]) expect(site.url('Bœuf bourguignon')).toMatch(/^https:\/\/.+B%C5%93uf/);
+  });
+});
+
+describe('import de recette depuis une page', () => {
+  const marmiton = JSON.stringify({
+    '@context': 'http://schema.org',
+    '@type': 'Recipe',
+    name: 'Gratin dauphinois facile',
+    recipeYield: '6 personnes',
+    recipeIngredient: ['1 kg de pommes de terre', '50 cl de cr&egrave;me', "1 gousse d&#39;ail"],
+    recipeInstructions: [
+      { '@type': 'HowToStep', text: '&Eacute;plucher les pommes de terre.' },
+      { '@type': 'HowToStep', text: 'Cuire 1 h &agrave; 180&deg;C.' },
+    ],
+  });
+  const graph = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', name: 'Site' },
+      {
+        '@type': ['Recipe'],
+        name: 'Quiche',
+        recipeYield: [4, '4 parts'],
+        recipeIngredient: ['200 g de farine'],
+        recipeInstructions: [
+          { '@type': 'HowToSection', name: 'La pâte', itemListElement: [{ '@type': 'HowToStep', text: 'Pétrir.' }] },
+          { '@type': 'HowToSection', name: 'La garniture', itemListElement: [{ '@type': 'HowToStep', text: 'Mélanger.' }] },
+        ],
+      },
+    ],
+  });
+
+  it('lit une recette Marmiton (étapes HowToStep, entités HTML)', () => {
+    expect(recipeFromJsonLd(['{"@type":"Organization"}', marmiton])).toEqual({
+      name: 'Gratin dauphinois facile',
+      servings: '6 personnes',
+      ingredients: ['1 kg de pommes de terre', '50 cl de crème', "1 gousse d'ail"],
+      steps: ['Éplucher les pommes de terre.', 'Cuire 1 h à 180°C.'],
+    });
+  });
+
+  it('lit une recette dans « @graph », avec des parties', () => {
+    expect(recipeFromJsonLd([graph])).toEqual({ name: 'Quiche', servings: '4 personnes', ingredients: ['200 g de farine'], steps: ['La pâte :', 'Pétrir.', 'La garniture :', 'Mélanger.'] });
+  });
+
+  it('étapes en un seul texte : une par ligne ou par phrase', () => {
+    const one = (text: string) => recipeFromJsonLd([JSON.stringify({ '@type': 'Recipe', recipeIngredient: ['x'], recipeInstructions: text })])?.steps;
+    expect(one('<p>Mélanger.</p><p>Cuire.</p>')).toEqual(['Mélanger.', 'Cuire.']);
+    expect(one('Mélanger la farine. Ajouter les œufs. Cuire 10 min.')).toEqual(['Mélanger la farine.', 'Ajouter les œufs.', 'Cuire 10 min.']);
+  });
+
+  it('ignore les blocs illisibles ou sans recette', () => {
+    expect(recipeFromJsonLd(['{pas du json', '{"@type":"Article"}'])).toBeNull();
+    expect(recipeFromJsonLd([JSON.stringify({ '@type': 'Recipe', name: 'Vide' })])).toBeNull();
+  });
+
+  it('nettoie le texte', () => {
+    expect(cleanText('Saler&nbsp;et&nbsp;poivrer <b>bien</b> &#x2013; fin')).toBe('Saler et poivrer bien – fin');
+  });
+
+  it('remplit la fiche, le nombre de parts en tête', () => {
+    expect(importedToDraft({ servings: '6 personnes', ingredients: ['a', 'b'], steps: ['c'] }, 'https://x.fr/r')).toEqual({
+      ingredients: 'Pour 6 personnes :\na\nb',
+      steps: 'c',
+      source: 'https://x.fr/r',
+    });
+  });
+
+  it('trouve une adresse dans un texte partagé, valide le relais', () => {
+    expect(pageUrl('Regarde cette recette https://www.marmiton.org/recettes/x.aspx !')).toBe('https://www.marmiton.org/recettes/x.aspx');
+    expect(pageUrl('pas d’adresse')).toBeNull();
+    expect(validRelay(' https://mymeals.exemple.workers.dev/ ')).toBe('https://mymeals.exemple.workers.dev');
+    expect(validRelay('http://non-securise.fr')).toBe('');
+    expect(validRelay('pas une adresse')).toBe('');
+  });
+
+  it('importe via le relais et explique les refus', async () => {
+    const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    let asked = '';
+    const ok = (async (u: string) => {
+      asked = u;
+      return new Response(JSON.stringify({ url: 'https://www.marmiton.org/r', jsonld: [marmiton] }));
+    }) as unknown as typeof fetch;
+    const result = await importRecipe('https://relais.workers.dev', 'https://www.marmiton.org/r?a=1&b=2', ok);
+    expect(asked).toBe('https://relais.workers.dev/?url=https%3A%2F%2Fwww.marmiton.org%2Fr%3Fa%3D1%26b%3D2');
+    expect(result.ok && result.recipe.ingredients.length).toBe(3);
+    const refused = await importRecipe('https://r', 'https://www.marmiton.org/r', reply(502, { code: 'status', status: 403, error: 'Le site a répondu 403.' }));
+    expect(refused.ok ? '' : refused.message).toMatch(/refuse le relais/);
+    const site = await importRecipe('https://r', 'https://exemple.com/r', reply(403, { code: 'site', error: 'Site non pris en charge : exemple.com.' }));
+    expect(site.ok ? '' : site.message).toBe('Site non pris en charge : exemple.com.');
+    const none = await importRecipe('https://r', 'https://www.marmiton.org/r', reply(200, { jsonld: [] }));
+    expect(none.ok ? '' : none.message).toMatch(/Pas de recette lisible/);
+    const down = await importRecipe('https://r', 'https://www.marmiton.org/r', (async () => {
+      throw new TypeError('network');
+    }) as unknown as typeof fetch);
+    expect(down.ok ? '' : down.message).toMatch(/Relais injoignable/);
   });
 });

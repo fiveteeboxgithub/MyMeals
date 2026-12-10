@@ -298,8 +298,9 @@ export function Planner(props: PlannerProps) {
         return recipe ? { recipe } : { similar: similarRecipe(store.recipes, name, dishes.byKey.get(normalize(name)), dishes) };
       },
       save: (name, draft) => store.saveRecipe(keysOf(name), name, draft),
+      relay: shared.recipeRelay,
     }),
-    [store, keysOf, dishes],
+    [store, keysOf, dishes, shared.recipeRelay],
   );
   const ratingOf = useCallback((name: string): DishRating => dishRating(store.ratings, keysOf(name), store.ratingUser), [store.ratings, store.ratingUser, keysOf]);
   /** Note un plat (ou retire ma note) et le confirme dans un message, avec « Annuler ». */

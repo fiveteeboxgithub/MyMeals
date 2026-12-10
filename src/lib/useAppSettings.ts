@@ -16,6 +16,7 @@ import {
 } from './settings';
 import { HISTORY_WINDOWS, RANDOMNESS_LEVELS } from './suggest';
 import { PERIODS } from './surprise';
+import { validRelay } from './recipeImport';
 import type { SettingsSync } from './types';
 
 /** Réglages partagés tels qu'enregistrés sur cet appareil. */
@@ -32,6 +33,7 @@ export function loadSharedSettings(): SharedSettings {
     lunchTime: validTime(readPref(KEYS.lunchTime)) ?? DEFAULT_SETTINGS.lunchTime,
     dinnerTime: validTime(readPref(KEYS.dinnerTime)) ?? DEFAULT_SETTINGS.dinnerTime,
     skippedSlots: parseSkipped(readPref(KEYS.skippedSlots) ?? legacySkipped()).slice(-MAX_SKIPPED).join(','),
+    recipeRelay: validRelay(readPref(KEYS.recipeRelay)),
   };
 }
 
@@ -57,6 +59,7 @@ function saveSharedSettings(settings: SharedSettings): void {
   writePref(KEYS.lunchTime, settings.lunchTime);
   writePref(KEYS.dinnerTime, settings.dinnerTime);
   writePref(KEYS.skippedSlots, settings.skippedSlots);
+  writePref(KEYS.recipeRelay, settings.recipeRelay);
 }
 
 /**

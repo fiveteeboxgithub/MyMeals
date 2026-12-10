@@ -1,5 +1,6 @@
 import { hiddenImageCount, resetHiddenImages } from './lib/dishImages';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { validRelay } from './lib/recipeImport';
 import type { Blacklist } from './lib/blacklist';
 import type { CalendarInfo } from './lib/google';
 import { MAX_BLACKLIST_CHARS, MAX_FAVORITES_CHARS, MAX_IDEAS_CHARS, type SharedSettings } from './lib/settings';
@@ -292,6 +293,11 @@ export function SettingsPage(props: SettingsProps) {
       </section>
 
       <section>
+        <h2>Recettes</h2>
+        <RelaySetting value={shared.recipeRelay} onChange={(recipeRelay) => update({ recipeRelay })} />
+      </section>
+
+      <section>
         <h2>Heures des repas</h2>
         <div className="times">
           <label className="setting">
@@ -349,5 +355,61 @@ export function SettingsPage(props: SettingsProps) {
         <div className="account">{props.account}</div>
       </section>
     </div>
+  );
+}
+
+/** Adresse du relais d'import des recettes (partagée), avec un bouton pour la tester. */
+function RelaySetting({ value, onChange }: { value: string; onChange: (relay: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [status, setStatus] = useState('');
+  useEffect(() => setDraft(value), [value]);
+  const clean = validRelay(draft);
+  const invalid = draft.trim() !== '' && !clean;
+
+  async function test() {
+    if (!clean) return;
+    if (clean !== value) onChange(clean);
+    setStatus('Test en cours…');
+    try {
+      const response = await fetch(`${clean}/`);
+      const body = (await response.json()) as { ok?: boolean; sites?: string[]; error?: string };
+      setStatus(response.ok && body.ok ? `✓ Le relais répond (${body.sites?.length ?? 0} sites de recettes acceptés).` : `✗ ${body.error ?? `Réponse ${response.status}.`}`);
+    } catch {
+      setStatus("✗ Le relais ne répond pas : vérifie l'adresse (elle se termine en général par .workers.dev).");
+    }
+  }
+
+  return (
+    <>
+      <label className="setting relay-setting">
+        Adresse du relais d'import
+        <input
+          type="url"
+          inputMode="url"
+          value={draft}
+          placeholder="https://mymeals-relais.….workers.dev"
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setStatus('');
+          }}
+          onBlur={() => {
+            if (clean !== value && (clean || !draft.trim())) onChange(clean);
+          }}
+        />
+      </label>
+      <div className="relay-actions">
+        <button className="ghost-btn" disabled={!clean} onClick={() => void test()}>
+          Tester le relais
+        </button>
+        {invalid && <small className="dup-error">Adresse invalide : elle doit commencer par https://</small>}
+      </div>
+      {status && <p className="blacklist-help" role="status">{status}</p>}
+      <p className="blacklist-help">
+        Permet d'importer une recette directement depuis l'adresse d'une page (Marmiton, 750g, Cuisine AZ…). Le relais
+        est un petit service gratuit à créer une fois sur ton compte Cloudflare (voir relay/README.md dans le code de
+        l'application). L'adresse est partagée avec tous ceux qui utilisent l'agenda. Vide : seul le copier-coller est
+        proposé.
+      </p>
+    </>
   );
 }

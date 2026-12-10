@@ -14,6 +14,8 @@ export interface Recipe {
   name: string;
   ingredients: string;
   steps: string;
+  /** Page d'où la recette a été importée, si elle vient d'un site. */
+  source?: string;
   /** Qui l'a modifiée en dernier (adresse Google), si on le sait. */
   by?: string;
   /** Date de la dernière modification (ms). */
@@ -25,6 +27,18 @@ export type Recipes = Record<string, Recipe>;
 export interface RecipeDraft {
   ingredients: string;
   steps: string;
+  source?: string;
+}
+
+/** Adresse de page gardée avec la recette : http(s) seulement, de longueur raisonnable. */
+export function validSource(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 500 || /\s/.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Début de l'identifiant des événements de recettes (lettres a-v et chiffres, comme l'exige Google). */
@@ -36,13 +50,13 @@ export const recipeEventId = (key: string): string => `${RECIPE_EVENT_PREFIX}${h
 
 /** Contenu de l'événement d'une recette. */
 export function recipePayload(recipe: Recipe): Record<string, unknown> {
-  return { k: recipe.key, n: recipe.name, i: recipe.ingredients, s: recipe.steps, ...(recipe.by ? { b: recipe.by } : {}), t: recipe.at };
+  return { k: recipe.key, n: recipe.name, i: recipe.ingredients, s: recipe.steps, ...(recipe.source ? { u: recipe.source } : {}), ...(recipe.by ? { b: recipe.by } : {}), t: recipe.at };
 }
 
 /** Relit l'événement d'une recette ; null si illisible. */
 export function parseRecipePayload(payload: unknown): Recipe | null {
   if (typeof payload !== 'object' || payload === null) return null;
-  const { k, n, i, s, b, t } = payload as Record<string, unknown>;
+  const { k, n, i, s, u, b, t } = payload as Record<string, unknown>;
   if (typeof k !== 'string' || !k) return null;
   const ingredients = typeof i === 'string' ? i : '';
   const steps = typeof s === 'string' ? s : '';
@@ -52,6 +66,7 @@ export function parseRecipePayload(payload: unknown): Recipe | null {
     name: typeof n === 'string' && n.trim() ? n : k,
     ingredients,
     steps,
+    ...(validSource(u) ? { source: validSource(u) } : {}),
     ...(typeof b === 'string' && b ? { by: b } : {}),
     at: typeof t === 'number' && Number.isFinite(t) ? t : 0,
   };
@@ -150,7 +165,8 @@ export function buildRecipe(key: string, name: string, draft: RecipeDraft, by: s
   const steps = draft.steps.replace(/\s+$/, '');
   if (!ingredients.trim() && !steps.trim()) return null;
   if (ingredients.length + steps.length > MAX_RECIPE_CHARS) return 'full';
-  return { key, name: name.trim() || key, ingredients, steps, ...(by ? { by } : {}), at };
+  const source = validSource(draft.source);
+  return { key, name: name.trim() || key, ingredients, steps, ...(source ? { source } : {}), ...(by ? { by } : {}), at };
 }
 
 /** Sites de recettes en français où chercher un plat (recherche du site, ou Google limité au site). */

@@ -4,6 +4,7 @@ import { Icon } from './Icons';
 import { displayName } from './lib/people';
 import { MAX_RECIPE_CHARS, RECIPE_AIS, RECIPE_SITES, aiPrompt, parseRecipeText, recipeLines, type Recipe, type RecipeDraft } from './lib/recipes';
 import type { RecipeOutcome } from './lib/types';
+import { importRecipe, importedToDraft, pageUrl } from './lib/recipeImport';
 import { useScrollLock } from './useScrollLock';
 
 /** Ce que l'appli sait des recettes, fourni par le planificateur. */
@@ -11,6 +12,8 @@ export interface RecipesAccess {
   /** La recette du plat, ou à défaut celle d'un plat proche (à proposer, jamais automatique). */
   of: (name: string) => { recipe?: Recipe; similar?: Recipe };
   save: (name: string, draft: RecipeDraft | null) => Promise<RecipeOutcome>;
+  /** Adresse du relais d'import (vide : pas d'import direct depuis une adresse). */
+  relay: string;
 }
 
 export const RecipesContext = createContext<RecipesAccess | null>(null);
@@ -82,7 +85,12 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
               <p className="memo-empty">Aucun ingrédient noté.</p>
             ) : (
               <ul className="recipe-ingredients">
-                {ingredients.map((line, i) => (
+                {ingredients.map((line, i) =>
+                  isSubheading(line) ? (
+                    <li key={i} className="recipe-sub">
+                      {line}
+                    </li>
+                  ) : (
                   <li key={i}>
                     <label className={checked.has(i) ? 'done' : undefined}>
                       <input
@@ -98,18 +106,24 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
                       {line}
                     </label>
                   </li>
-                ))}
+                  ),
+                )}
               </ul>
             )}
             <h3 className="recipe-title">Étapes</h3>
-            {steps.length === 0 ? <p className="memo-empty">Aucune étape notée.</p> : <ol className="recipe-steps">{steps.map((line, i) => <li key={i}>{line}</li>)}</ol>}
+            {steps.length === 0 ? <p className="memo-empty">Aucune étape notée.</p> : <StepList steps={steps} />}
+            {recipe.source && (
+              <a className="recipe-source" href={recipe.source} target="_blank" rel="noopener noreferrer">
+                Voir la recette d'origine ({hostOf(recipe.source)})
+              </a>
+            )}
             <small className="recipe-meta">
               {recipe.name !== name && <>Recette enregistrée pour « {recipe.name} ». </>}
               {recipe.by && <>Modifiée par {displayName(recipe.by)}</>}
               {recipe.at > 0 && <> le {new Date(recipe.at).toLocaleDateString('fr-FR')}</>}
             </small>
             <div className="act-row">
-              <button className="act" disabled={busy} onClick={() => setDraft({ ingredients: recipe.ingredients, steps: recipe.steps })}>
+              <button className="act" disabled={busy} onClick={() => setDraft({ ingredients: recipe.ingredients, steps: recipe.steps, source: recipe.source })}>
                 <Icon name="pencil" />
                 Modifier
               </button>
@@ -136,6 +150,7 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
             >
               <FindRecipe
                 name={name}
+                relay={access.relay}
                 empty={!draft.ingredients.trim() && !draft.steps.trim()}
                 onFill={(found) => {
                   if ((draft.ingredients.trim() || draft.steps.trim()) && !confirm('Remplacer ce qui est déjà saisi par la recette collée ?')) return false;
@@ -146,7 +161,7 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
               {!recipe && similar && !draft.ingredients && !draft.steps && (
                 <p className="idea-hint" role="status">
                   « {similar.name} » a une recette.{' '}
-                  <button type="button" className="link-btn" onClick={() => setDraft({ ingredients: similar.ingredients, steps: similar.steps })}>
+                  <button type="button" className="link-btn" onClick={() => setDraft({ ingredients: similar.ingredients, steps: similar.steps, source: similar.source })}>
                     La reprendre pour ce plat
                   </button>
                 </p>
@@ -200,13 +215,20 @@ function RecipeSheet({ name, access, onClose }: { name: string; access: RecipesA
  * Trouver une recette ailleurs : chercher le plat sur des sites de recettes en français, ou le demander à une IA,
  * puis coller le texte copié pour le ranger en ingrédients et étapes. L'appli n'envoie rien elle-même.
  */
-function FindRecipe({ name, empty, onFill }: { name: string; empty: boolean; onFill: (draft: RecipeDraft) => boolean }) {
+function FindRecipe({ name, relay, empty, onFill }: { name: string; relay: string; empty: boolean; onFill: (draft: RecipeDraft) => boolean }) {
+  const [address, setAddress] = useState('');
+  const [importing, setImporting] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(empty);
 
   function fill() {
+    // Une adresse collée seule : on importe la page si le relais est configuré.
+    if (relay && pageUrl(text) && text.trim().split(/\s+/).length === 1) {
+      void importFrom(text);
+      return;
+    }
     const found = parseRecipeText(text);
     if (!found.ingredients && !found.steps) {
       setNote('Rien à ranger dans ce texte.');
@@ -218,6 +240,32 @@ function FindRecipe({ name, empty, onFill }: { name: string; empty: boolean; onF
     setOpen(false);
     const counts = [found.ingredients && `${found.ingredients.split('\n').length} ingrédient(s)`, found.steps && `${found.steps.split('\n').length} étape(s)`].filter(Boolean);
     setNote(`Rangé : ${counts.join(' et ')}. Relis et corrige avant d'enregistrer.`);
+  }
+
+  async function importFrom(raw: string) {
+    const url = pageUrl(raw);
+    if (!url) {
+      setNote("Ce n'est pas une adresse de page (elle commence par https://).");
+      return;
+    }
+    setImporting(true);
+    setNote('Import en cours…');
+    const result = await importRecipe(relay, url);
+    setImporting(false);
+    if (!result.ok) {
+      setNote(result.message);
+      return;
+    }
+    if (!onFill(importedToDraft(result.recipe, result.url))) {
+      setNote('');
+      return;
+    }
+    setAddress('');
+    setText('');
+    setPasting(false);
+    setOpen(false);
+    const { ingredients, steps } = result.recipe;
+    setNote(`Importé depuis ${hostOf(result.url)} : ${ingredients.length} ingrédient(s) et ${steps.length} étape(s). Relis et corrige avant d'enregistrer.`);
   }
 
   async function copyPrompt() {
@@ -233,6 +281,34 @@ function FindRecipe({ name, empty, onFill }: { name: string; empty: boolean; onF
     <>
     <details className="recipe-find" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Trouver la recette sur internet ou avec une IA</summary>
+      {relay ? (
+        <div className="recipe-import">
+          <p className="recipe-find-label">Importer depuis l'adresse d'une recette</p>
+          <div className="memo-form">
+            <input
+              type="url"
+              inputMode="url"
+              value={address}
+              placeholder="https://www.marmiton.org/recettes/…"
+              aria-label="Adresse de la page de la recette"
+              onChange={(e) => {
+                setAddress(e.target.value);
+                setNote('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                if (address.trim() && !importing) void importFrom(address);
+              }}
+            />
+            <button className="ghost-btn primary" type="button" disabled={importing || !address.trim()} onClick={() => void importFrom(address)}>
+              {importing ? '…' : 'Importer'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="recipe-find-help">Pour importer une recette directement depuis son adresse, configure le relais dans Réglages → Recettes.</p>
+      )}
       <p className="recipe-find-label">Chercher « {name} » sur</p>
       <div className="recipe-links">
         {RECIPE_SITES.map((site) => (
@@ -289,5 +365,36 @@ function FindRecipe({ name, empty, onFill }: { name: string; empty: boolean; onF
       </p>
     )}
     </>
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** « Pour 6 personnes : », « La pâte : » : un intertitre, ni case à cocher ni étape numérotée. */
+const isSubheading = (line: string): boolean => /:\s*$/.test(line) && line.length <= 60;
+
+/** Étapes numérotées en continu, les intertitres de partie à part. */
+function StepList({ steps }: { steps: string[] }) {
+  let n = 0;
+  return (
+    <ol className="recipe-steps">
+      {steps.map((line, i) =>
+        isSubheading(line) ? (
+          <li key={i} className="recipe-sub">
+            {line}
+          </li>
+        ) : (
+          <li key={i} value={++n}>
+            {line}
+          </li>
+        ),
+      )}
+    </ol>
   );
 }

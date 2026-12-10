@@ -2754,3 +2754,40 @@ html {
   font: inherit;
   resize: vertical;
 }
+.recipe-import .memo-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.recipe-source {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--accent);
+}
+.relay-setting input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.relay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.recipe-ingredients .recipe-sub,
+.recipe-steps .recipe-sub {
+  list-style: none;
+  margin: 10px 0 2px;
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+}
+.recipe-steps .recipe-sub {
+  margin-left: -1.4em;
+}
+.setting.relay-setting {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}

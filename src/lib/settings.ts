@@ -1,5 +1,6 @@
 import { DEFAULT_HISTORY_MONTHS, DEFAULT_RANDOMNESS, HISTORY_WINDOWS, RANDOMNESS_LEVELS } from './suggest';
 import { DEFAULT_PERIOD_MONTHS, PERIODS } from './surprise';
+import { validRelay } from './recipeImport';
 
 /**
  * Réglages partagés entre tes appareils (et avec le foyer), enregistrés dans l'événement spécial de
@@ -23,6 +24,8 @@ export interface SharedSettings {
   dinnerTime: string;
   /** Créneaux marqués « Pas de repas », clés « AAAA-MM-JJ|midi » séparées par des virgules. */
   skippedSlots: string;
+  /** Adresse du relais qui importe les recettes depuis les sites (vide : pas d'import direct). */
+  recipeRelay: string;
 }
 
 /** Réglages et date (en ms) de leur dernière modification : la plus récente l'emporte. */
@@ -43,6 +46,7 @@ export const DEFAULT_SETTINGS: SharedSettings = {
   lunchTime: '13:00',
   dinnerTime: '20:00',
   skippedSlots: '',
+  recipeRelay: '',
 };
 
 /**
@@ -107,6 +111,7 @@ export function parseSettingsRecord(payload: unknown): SettingsRecord | null {
       lunchTime: validTime(s.lunchTime) ?? DEFAULT_SETTINGS.lunchTime,
       dinnerTime: validTime(s.dinnerTime) ?? DEFAULT_SETTINGS.dinnerTime,
       skippedSlots: parseSkipped(s.skippedSlots).slice(-MAX_SKIPPED).join(','),
+      recipeRelay: validRelay(s.recipeRelay),
     },
   };
 }

@@ -11,6 +11,7 @@ export const KEYS = {
   lunchTime: 'mymeals.time.midi',
   dinnerTime: 'mymeals.time.soir',
   skippedSlots: 'mymeals.skipped.shared',
+  recipeRelay: 'mymeals.recipes.relay',
   /** Ancienne liste des créneaux « Pas de repas » (avant leur partage via l'agenda). */
   skippedLegacy: 'mymeals.skipped.v1',
   slotMode: 'mymeals.slotMode',
